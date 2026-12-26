@@ -1,0 +1,13 @@
+{
+  "name": "chirag-portfolio-backend",
+  "version": "3.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "24.x"},
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {"mongodb": "^6.15.0"}
+}
