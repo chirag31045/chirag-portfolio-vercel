@@ -2,17 +2,19 @@ import React,{useEffect,useState,useCallback} from 'react';
 import { LayoutDashboard,FolderKanban,LayoutTemplate,FileText,UserRound,Code2,GraduationCap,BriefcaseBusiness,MessageCircle,Settings,LogOut,ExternalLink,Plus,Trash2,ArrowUp,ArrowDown,ImagePlus,Save,Eye,EyeOff,Menu,X,Moon,Sun,Upload,CheckCircle2,AlertCircle,RefreshCw,ShieldCheck,Download } from 'lucide-react';
 import { api,uploadFile,uploadEducationFile } from '../api.js';
 import DocumentViewer,{fileUrl,adminEducationUrl} from '../components/DocumentViewer.jsx';
+import {AppearancePanel,AIControl,SeoPanel,ExtrasPanel,AnalyticsPanel,BackupPanel,InboxPanel} from '../studio/AdminStudio.jsx';
+import {appearance,ai,seo,extras} from '../studio/config.js';
 import IdentityVault from './IdentityVault.jsx';
 
 const tabs=[
- ['dashboard','Dashboard',LayoutDashboard],['projects','Projects',FolderKanban],['templates','Templates',LayoutTemplate],['resume','Resume',FileText],['identity','Identity vault',ShieldCheck],['media','Media library',ImagePlus],
+ ['dashboard','Dashboard',LayoutDashboard],['appearance','Appearance studio',LayoutTemplate],['ai','AI Control Center',Code2],['extras','Publishing & features',Settings],['seo','SEO settings',ExternalLink],['analytics','Analytics',LayoutDashboard],['inbox','Inquiry inbox',MessageCircle],['backup','Backup & history',RefreshCw],['projects','Projects',FolderKanban],['templates','Templates',LayoutTemplate],['resume','Resume',FileText],['identity','Identity vault',ShieldCheck],['media','Media library',ImagePlus],
  ['profile','Profile & social links',UserRound],['hero','Hero section',Settings],['about','About me',UserRound],['skills','Technical skills',Code2],['experience','Experience',BriefcaseBusiness],['education','Education',GraduationCap],['certificate','Certificate',FileText],['contact','Contact section',MessageCircle]
 ];
 const label=s=>s.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase());
 const listText=v=>(v||[]).join(', ');
 const parseList=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
 const newId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
-const emptyItem=()=>({id:newId(),title:'',type:'',description:'',tags:[],images:[],github:'',liveUrl:'',file:'',downloadUrl:'',live:false,published:true});
+const emptyItem=()=>({id:newId(),title:'',type:'',description:'',tags:[],images:[],github:'',liveUrl:'',file:'',downloadUrl:'',price:'',purchaseUrl:'',live:false,published:true});
 
 function Field({name,value,onChange,area=false,type='text',placeholder,required=false}){
  return <label className="admin-field"><span>{name}</span>{area?<textarea value={value??''} onChange={e=>onChange(e.target.value)} rows={4} placeholder={placeholder} required={required}/>:<input type={type} value={value??''} onChange={e=>onChange(e.target.value)} placeholder={placeholder} required={required}/>}</label>;
@@ -72,7 +74,7 @@ function ItemEditor({item,template,onChange,onError}){
   {item.images.length?<div className="admin-images">{item.images.map((url,i)=><div className="admin-image" key={url+i}><img src={url} alt={'Image '+(i+1)}/><div className="admin-image-label">{i===0?'Cover image':'Image '+(i+1)}</div><div className="admin-image-actions"><button type="button" disabled={i===0} title="Move earlier" aria-label="Move image earlier" onClick={()=>move(i,-1)}><ArrowUp size={15}/></button><button type="button" disabled={i===item.images.length-1} title="Move later" aria-label="Move image later" onClick={()=>move(i,1)}><ArrowDown size={15}/></button><button type="button" title="Remove image" aria-label="Remove image" onClick={()=>update('images',item.images.filter((_,n)=>i!==n))}><Trash2 size={15}/></button></div></div>)}</div>:<div className="admin-empty-small"><ImagePlus size={24}/> No images uploaded</div>}
   </div>
   {template&&<div className="admin-upload-section"><div className="admin-section-line"><div><h3>Template ZIP</h3><p>Public downloadable source file (maximum 4 MiB). Remove secrets or credentials before uploading.</p></div><UploadButton kind="zip" label={item.file?'Replace ZIP':'Upload ZIP'} onError={onError} onUploaded={f=>update('file',f.url)}/></div>
-   <Field name="External ZIP download URL (optional)" value={item.downloadUrl||""} onChange={v=>update("downloadUrl",v)} placeholder="https://... (for files larger than 4 MiB)"/>
+   <div className="admin-grid2"><Field name="Price label (optional)" value={item.price||""} onChange={v=>update("price",v)} placeholder="₹999 / Free"/><Field name="External purchase or inquiry URL" value={item.purchaseUrl||""} onChange={v=>update("purchaseUrl",v)} placeholder="https://..."/></div><Field name="External ZIP download URL (optional)" value={item.downloadUrl||""} onChange={v=>update("downloadUrl",v)} placeholder="https://... (for files larger than 4 MiB)"/>
    {item.file&&<div className="admin-file-row"><a href={item.file} download><FileText size={17}/> Download current ZIP</a><button className="admin-text-danger" type="button" onClick={()=>update('file','')}>Remove</button></div>}
   </div>}
  </div>;
@@ -157,10 +159,11 @@ export default function Admin(){
  const [dark,setDark]=useState(()=>localStorage.getItem('chirag-theme')==='dark');
  const [state,setState]=useState('loading'),[data,setData]=useState(null),[saved,setSaved]=useState(null),[tab,setTab]=useState('dashboard'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(null),[navOpen,setNavOpen]=useState(false);
  useEffect(()=>{document.documentElement.classList.toggle('dark',dark);localStorage.setItem('chirag-theme',dark?'dark':'light');},[dark]);
- useEffect(()=>{document.title='Portfolio Admin';let alive=true;api('/admin/content').then(d=>{if(alive){setData(d);setSaved(d);setState('ready');}}).catch(e=>{if(alive){setState('login');if(e.status!==401)setNotice({type:'error',text:e.message});}});return()=>{alive=false;};},[]);
+ useEffect(()=>{document.title='Portfolio Admin';let alive=true;api('/admin/content').then(d=>{if(alive){const merged={appearance,ai,seo,extras,...d};setData(merged);setSaved(merged);setState('ready');}}).catch(e=>{if(alive){setState('login');if(e.status!==401)setNotice({type:'error',text:e.message});}});return()=>{alive=false;};},[]);
  const dirty=!!data&&!!saved&&JSON.stringify(data)!==JSON.stringify(saved);
  useEffect(()=>{const handler=e=>{if(dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler);},[dirty]);
- async function loginComplete(){const d=await api('/admin/content');setData(d);setSaved(d);setState('ready');setNotice(null);}
+ async function loginComplete(){const d=await api('/admin/content');const merged={appearance,ai,seo,extras,...d};setData(merged);setSaved(merged);setState('ready');setNotice(null);}
+ function navigateDraft(key,mutate){setData(old=>({...old,[key]:mutate(old[key])}));setTab(key);}
  function error(e){setNotice({type:'error',text:e.message});if(e.status===401){setState('login');}}
  async function save(){
   setBusy(true);setNotice(null);
@@ -187,7 +190,7 @@ export default function Admin(){
  return <div className="admin-shell">
   {navOpen&&<div className="admin-nav-shade" onClick={()=>setNavOpen(false)}/>}
   <aside className={'admin-sidebar '+(navOpen?'open':'')}>
-    <a href="/" className="admin-brand"><span className="brand-mark">&lt;/&gt;</span><div><strong>{data.profile.name.split(' ')[0]}.</strong><small>Portfolio admin</small></div></a>
+    <a href="/" className="admin-brand"><span className="brand-mark">&lt;/&gt;</span><div><strong>{data.profile.name.split(' ')[0]}.</strong><small>Portfolio Studio</small></div></a>
     <nav aria-label="Admin navigation">{tabs.map(([id,name,Icon])=><button type="button" key={id} className={tab===id?'active':''} onClick={()=>choose(id)}><Icon size={18}/>{name}</button>)}</nav>
     <div className="admin-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><ExternalLink size={18}/> View website</a><button type="button" onClick={logout}><LogOut size={18}/> Sign out</button></div>
   </aside>
@@ -197,7 +200,7 @@ export default function Admin(){
    <Status notice={notice}/>
    {tab==='dashboard'?<><div className="admin-stats">{[
     ['Projects',data.projects.length,FolderKanban,'projects'],['Templates',data.templates.length,LayoutTemplate,'templates'],['Published',data.projects.filter(p=>p.published!==false).length+data.templates.filter(p=>p.published!==false).length,Eye,'projects'],['Resume',data.resume?.file?'Ready':'Missing',FileText,'resume']
-   ].map(([name,count,Icon,id])=><button className="admin-stat" key={name} onClick={()=>choose(id)}><Icon size={22}/><span>{name}</span><strong>{count}</strong></button>)}</div><div className="admin-surface admin-dashboard-actions"><h2>Quick actions</h2><div>{[['projects','Manage projects',FolderKanban],['templates','Manage templates',LayoutTemplate],['resume','Upload resume',Upload],['profile','Edit profile',UserRound]].map(([id,name,Icon])=><button key={id} className="admin-outline" onClick={()=>choose(id)}><Icon size={18}/>{name}</button>)}</div>{!data.resume?.file&&<p className="admin-hint">Upload your resume PDF so the download button is available on your public website.</p>}</div></>:<fieldset disabled={busy} className="admin-fieldset">{tab==='identity'?<IdentityVault onError={error}/>:tab==='media'?<MediaPanel dirty={dirty} onError={error}/>:tab==='projects'||tab==='templates'?<ItemsPanel key={tab} type={tab} items={data[tab]} onChange={update} onError={error}/>:<SectionEditor key={tab} section={tab} value={data[tab]} onChange={update} onError={error}/>}</fieldset>}
+   ].map(([name,count,Icon,id])=><button className="admin-stat" key={name} onClick={()=>choose(id)}><Icon size={22}/><span>{name}</span><strong>{count}</strong></button>)}</div><div className="admin-surface admin-dashboard-actions"><h2>Quick actions</h2><div>{[['appearance','Customize design',LayoutTemplate],['ai','AI Control Center',Code2],['analytics','Visitor analytics',LayoutDashboard],['projects','Manage projects',FolderKanban],['templates','Manage templates',LayoutTemplate],['resume','Upload resume',Upload],['profile','Edit profile',UserRound]].map(([id,name,Icon])=><button key={id} className="admin-outline" onClick={()=>choose(id)}><Icon size={18}/>{name}</button>)}</div>{!data.resume?.file&&<p className="admin-hint">Upload your resume PDF so the download button is available on your public website.</p>}</div></>:<fieldset disabled={busy} className="admin-fieldset">{tab==='appearance'?<AppearancePanel data={data} value={data.appearance} onChange={update} onError={error}/>:tab==='ai'?<AIControl data={data} value={data.ai} onChange={update} onError={error} onNavigate={navigateDraft}/>:tab==='seo'?<SeoPanel value={data.seo} onChange={update} onError={error}/>:tab==='extras'?<ExtrasPanel value={data.extras} onChange={update}/>:tab==='inbox'?<InboxPanel data={data} onError={error}/>:tab==='analytics'?<AnalyticsPanel onError={error}/>:tab==='backup'?<BackupPanel data={data} onRestore={patch=>setData(old=>({...old,...patch}))} onError={error}/>:tab==='identity'?<IdentityVault onError={error}/>:tab==='media'?<MediaPanel dirty={dirty} onError={error}/>:tab==='projects'||tab==='templates'?<ItemsPanel key={tab} type={tab} items={data[tab]} onChange={update} onError={error}/>:<SectionEditor key={tab} section={tab} value={data[tab]} onChange={update} onError={error}/>}</fieldset>}
    </div>
   </main>
  </div>;

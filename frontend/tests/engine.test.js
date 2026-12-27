@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {content} from '../src/data/defaults.js';
+import {ask,searchLocal,matchJob,rankedProjects,leadClass,auditResume,draftTool} from '../src/studio/engine.js';
+test('Grounded assistant answers skills and refuses private data',()=>{assert.match(ask(content,'What are your technical skills?').text,/MongoDB/);assert.match(ask(content,'Aadhaar password?').text,/private/);assert.equal(ask(content,'zxquu').section,null);});
+test('Search, skill overlap and templates use published data only',()=>{const d={...content,projects:[...content.projects,{title:'Hidden private draft',tags:['Docker'],published:false,description:'private'}]};assert.ok(searchLocal(d,'MongoDB').length);assert.ok(rankedProjects(d,'MongoDB').length);assert.equal(rankedProjects(d,'Hidden private draft').length,0);const m=matchJob(d,'Node.js React MongoDB Docker');assert.ok(m.score>=50&&m.score<=75);assert.ok(m.missing.includes('Docker'));assert.equal(matchJob(d,'hello').score,null)});
+test('Admin helpers use factual portfolio context',()=>{assert.equal(leadClass('We are hiring a developer'),'Recruiter / hiring');assert.match(auditResume('Test',content),/experience/);assert.match(draftTool('bio','',content),/Chirag Kumawat/);assert.match(draftTool('summary','',content,[{day:'2026-12-27',visit:5}]),/visit: 5/);});

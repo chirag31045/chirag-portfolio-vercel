@@ -1,12 +1,37 @@
+import {createHash,randomUUID} from 'node:crypto';
+import {config} from '../config/env.js';
 import { body,json,HttpError } from '../middleware/http.js';
 import { login,logout,requireAdmin,checkOrigin } from '../middleware/auth.js';
 import { publicContent,adminContent,saveSection } from '../controllers/portfolio.js';
 import { upload,download,uploadEducation,educationDownload,mediaList,mediaDelete } from '../controllers/files.js';
 import { identityStatus, unlockIdentity, lockIdentity, uploadIdentity, downloadIdentity, deleteIdentity } from '../controllers/identity.js';
+const limit=async(db,req,type,max)=>{const now=Date.now(),bucket=Math.floor(now/60000);const ip=(config.vercel?req.headers['x-vercel-forwarded-for']:null)||req.socket?.remoteAddress||'unknown';const key=createHash('sha256').update(type+':'+String(ip)+':'+bucket).digest('hex');if(await db.recordLoginAttempt(key,(bucket+1)*60000)>max)throw new HttpError(429,'Too many requests. Try again in a minute.');};
+const smallText=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw new HttpError(400,'Invalid text.');return v.trim()};
+const classify=t=>/casino|lottery|guaranteed money/i.test(t)?'Possible spam':/hiring|recruit|interview|job|vacancy/i.test(t)?'Recruiter':/website|budget|quote|client|project/i.test(t)?'Potential client':'General inquiry';
+const events=new Set(['visit','resume','project','template','assistant','match','contact']);
 export async function apiRoute(db,req,res,url){
  const p=url.pathname,m=req.method;
  checkOrigin(req);
  if(m==='GET'&&p==='/api/health')return json(res,200,{ok:true});
+ if(m==='POST'&&p==='/api/analytics'){
+  await limit(db,req,'analytics',60);
+  const {event}=await body(req,1000);
+  if(!events.has(event))throw new HttpError(400,'Unknown event.');
+  const c=await db.getContent();if(c.extras.analytics)await db.trackEvent(new Date().toISOString().slice(0,10),event);
+  return json(res,200,{ok:true});
+ }
+ if(m==='POST'&&p==='/api/inquiry'){
+  await limit(db,req,'inquiry',4);const data=await db.getContent();if(!data.extras.inbox)throw new HttpError(404,'Contact form disabled.');
+  const v=await body(req,12000);const name=smallText(v.name,100),email=smallText(v.email,200),message=smallText(v.message,2000);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||v.consent!==true)throw new HttpError(400,'Valid email and consent are required.');
+  await db.addInquiry({id:randomUUID(),at:new Date().toISOString(),name,email,message,category:data.ai.features.lead?classify(message):'General inquiry'});return json(res,201,{ok:true});
+ }
+ if(m==='POST'&&p==='/api/chatlog'){
+  await limit(db,req,'chatlog',10);const data=await db.getContent();if(!data.ai.enabled||!data.ai.features.twin||!data.ai.chatLogging)throw new HttpError(404,'Chat history disabled.');
+  const v=await body(req,12000);const question=smallText(v.question,700),answer=smallText(v.answer,4000);
+  if(v.consent!==true||/password|aadhaar|\bpan\b|secret|token|आधार|पासवर्ड|\d{10,}|[^\s@]+@[^\s@]+\.[^\s@]+/i.test(question))throw new HttpError(400,'Chat not eligible for history.');
+  await db.addChat({at:new Date().toISOString(),question,answer});return json(res,201,{ok:true});
+ }
  if(m==='GET'&&p==='/api/portfolio')return publicContent(db,res);
  if(m==='GET'&&/^\/api\/files\/[a-f0-9-]{36}$/.test(p))return download(db,req,res,p.split('/').pop(),url.searchParams);
  if(m==='GET'&&/^\/api\/education-files\/[a-f0-9-]{36}$/.test(p))return educationDownload(db,res,p.split('/').pop(),url.searchParams);
@@ -15,6 +40,12 @@ export async function apiRoute(db,req,res,url){
    await requireAdmin(db,req);
    if(m==='GET'&&p==='/api/admin/session')return json(res,200,{ok:true});
    if(m==='POST'&&p==='/api/admin/logout'){await logout(db,req,res);return json(res,200,{ok:true});}
+   if(m==='GET'&&p==='/api/admin/inbox')return json(res,200,await db.listInquiries());
+   if(m==='DELETE'&&/^\/api\/admin\/inbox\/[a-f0-9-]{36}$/.test(p)){await db.deleteInquiry(p.split('/').pop());return json(res,200,{ok:true});}
+   if(m==='GET'&&p==='/api/admin/chatlogs')return json(res,200,await db.listChats());
+   if(m==='DELETE'&&p==='/api/admin/chatlogs'){await db.clearChats();return json(res,200,{ok:true});}
+   if(m==='GET'&&p==='/api/admin/analytics')return json(res,200,await db.getAnalytics());
+   if(m==='GET'&&p==='/api/admin/history')return json(res,200,await db.getHistory());
    if(m==='GET'&&p==='/api/admin/content')return adminContent(db,res);
    if(m==='PUT'&&/^\/api\/admin\/content\/[a-z]+$/.test(p))return saveSection(db,req,res,p.split('/').pop());
    if(m==='GET'&&p==='/api/admin/media')return mediaList(db,res);

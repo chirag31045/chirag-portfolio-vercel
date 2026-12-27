@@ -33,12 +33,23 @@ export async function connectDatabase() {
    const client = new MongoClient(config.mongodbUri, {serverSelectionTimeoutMS:10000,maxPoolSize:5});
    await client.connect();
    const db = client.db(config.mongodbDb);
-   const sections = db.collection('sections'), assets = db.collection('assets'), sessions = db.collection('sessions'), attempts=db.collection('loginAttempts'), vault=db.collection('identityVault');
+   const sections = db.collection('sections'), assets = db.collection('assets'), sessions = db.collection('sessions'), attempts=db.collection('loginAttempts'), vault=db.collection('identityVault'), analytics=db.collection('studioAnalytics'), history=db.collection('studioHistory'), inbox=db.collection('studioInbox'), chats=db.collection('studioChats');
    await Promise.all(Object.entries(defaults).map(async ([key,value])=>{try{await sections.updateOne({_id:key},{$setOnInsert:{value}},{upsert:true});}catch(e){if(e.code!==11000)throw e;}}));
    await sessions.createIndex({expiresAt:1},{expireAfterSeconds:0});
    await attempts.createIndex({expiresAt:1},{expireAfterSeconds:0});
+   await chats.createIndex({expiresAt:1},{expireAfterSeconds:0});
    return seedDocuments({
      async getContent(){return Object.fromEntries((await sections.find().toArray()).map(({_id,value})=>[_id,value]));},
+     async trackEvent(day,event){await analytics.updateOne({_id:day},{$inc:{[event]:1}},{upsert:true});},
+     async addInquiry(value){await inbox.insertOne({...value,_id:value.id});},
+     async listInquiries(){return (await inbox.find({},{projection:{_id:0}}).sort({at:-1}).limit(200).toArray());},
+     async deleteInquiry(id){await inbox.deleteOne({_id:id});},
+     async addChat(value){await chats.insertOne({...value,expiresAt:new Date(Date.now()+14*86400000)});},
+     async listChats(){return await chats.find({expiresAt:{$gt:new Date()}},{projection:{_id:0,expiresAt:0}}).sort({at:-1}).limit(100).toArray();},
+     async clearChats(){await chats.deleteMany({});},
+     async getAnalytics(){return (await analytics.find().sort({_id:-1}).limit(30).toArray()).map(({_id,...counts})=>({day:_id,...counts}));},
+     async addHistory(key,value){await history.insertOne({key,value,at:new Date()}); const old=await history.find({key},{projection:{_id:1}}).sort({at:-1,_id:-1}).skip(10).toArray(); if(old.length)await history.deleteMany({_id:{$in:old.map(x=>x._id)}});},
+     async getHistory(){return (await history.find().sort({at:-1,_id:-1}).limit(40).toArray()).map(({key,value,at})=>({key,value,at}));},
      async setSection(key,value){await sections.updateOne({_id:key},{$set:{value}},{upsert:true});},
      async saveAsset(asset){await assets.insertOne({...asset,_id:asset.id,bytes:new Binary(asset.bytes)});},
      async getAsset(id){const a=await assets.findOne({_id:id});return a?{...a,bytes:Buffer.from(a.bytes.value())}:null;},
@@ -68,10 +79,21 @@ export async function connectDatabase() {
  const db=new DatabaseSync(config.sqlitePath);
  db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS sections (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL); CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS identity_vault (slot TEXT PRIMARY KEY, mime TEXT NOT NULL, size INTEGER NOT NULL, updatedAt TEXT NOT NULL, payload TEXT NOT NULL)');
  if(!db.prepare('PRAGMA table_info(assets)').all().some(c=>c.name==='scope'))db.exec("ALTER TABLE assets ADD COLUMN scope TEXT NOT NULL DEFAULT 'public'");
+ db.exec('CREATE TABLE IF NOT EXISTS studio_analytics (day TEXT, event TEXT, count INTEGER NOT NULL, PRIMARY KEY(day,event)); CREATE TABLE IF NOT EXISTS studio_history (id INTEGER PRIMARY KEY, key TEXT, value TEXT, at TEXT); CREATE TABLE IF NOT EXISTS studio_inbox (id TEXT PRIMARY KEY, at TEXT, value TEXT); CREATE TABLE IF NOT EXISTS studio_chats (id INTEGER PRIMARY KEY, at TEXT, value TEXT)');
  const seed=db.prepare('INSERT OR IGNORE INTO sections VALUES (?,?)');
  for(const [key,value] of Object.entries(defaults)) seed.run(key,JSON.stringify(value));
  return seedDocuments({
    async getContent(){return Object.fromEntries(db.prepare('SELECT key,value FROM sections').all().map(({key,value})=>[key,JSON.parse(value)]));},
+   async trackEvent(day,event){db.prepare('INSERT INTO studio_analytics VALUES(?,?,1) ON CONFLICT(day,event) DO UPDATE SET count=count+1').run(day,event);},
+   async addInquiry(value){db.prepare('INSERT INTO studio_inbox VALUES(?,?,?)').run(value.id,value.at,JSON.stringify(value));},
+   async listInquiries(){return db.prepare('SELECT value FROM studio_inbox ORDER BY at DESC LIMIT 200').all().map(x=>JSON.parse(x.value));},
+   async deleteInquiry(id){db.prepare('DELETE FROM studio_inbox WHERE id=?').run(id);},
+   async addChat(value){db.prepare('INSERT INTO studio_chats(at,value) VALUES(?,?)').run(value.at,JSON.stringify(value));db.prepare("DELETE FROM studio_chats WHERE julianday(at) < julianday('now','-14 days') OR id NOT IN (SELECT id FROM studio_chats ORDER BY id DESC LIMIT 100)").run();},
+   async listChats(){return db.prepare("SELECT value FROM studio_chats WHERE julianday(at)>=julianday('now','-14 days') ORDER BY id DESC LIMIT 100").all().map(x=>JSON.parse(x.value));},
+   async clearChats(){db.prepare('DELETE FROM studio_chats').run();},
+   async getAnalytics(){const rows=db.prepare("SELECT day,event,count FROM studio_analytics WHERE day >= date('now','-29 days') ORDER BY day DESC").all();const days={};for(const {day,event,count} of rows)(days[day]??={day})[event]=count;return Object.values(days);},
+   async addHistory(key,value){db.prepare('INSERT INTO studio_history (key,value,at) VALUES (?,?,?)').run(key,JSON.stringify(value),new Date().toISOString());db.prepare('DELETE FROM studio_history WHERE key=? AND id NOT IN (SELECT id FROM studio_history WHERE key=? ORDER BY id DESC LIMIT 10)').run(key,key);},
+   async getHistory(){return db.prepare('SELECT key,value,at FROM studio_history ORDER BY id DESC LIMIT 40').all().map(x=>({...x,value:JSON.parse(x.value)}));},
    async setSection(key,value){db.prepare('INSERT INTO sections VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value));},
    async saveAsset(a){db.prepare('INSERT INTO assets (id,name,mime,bytes,scope) VALUES (?,?,?,?,?)').run(a.id,a.name,a.mime,a.bytes,a.scope||'public');},
    async getAsset(id){const a=db.prepare('SELECT * FROM assets WHERE id=?').get(id); return a?{...a,bytes:Buffer.from(a.bytes)}:null;},

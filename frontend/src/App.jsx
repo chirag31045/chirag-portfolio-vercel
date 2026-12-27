@@ -27,12 +27,21 @@ import { content as defaults } from "./data/defaults.js";
 import { api } from "./api.js";
 import { ShowcaseCard } from "./components/ShowcaseCard.jsx";
 import DocumentViewer, { fileUrl } from "./components/DocumentViewer.jsx";
+import {PublicStudio,ChatAssistant,Articles,ContactInquiry} from './studio/PublicStudio.jsx';
+import {styleVars,scopeCss,visibleSections} from './studio/appearance.js';
+import {track} from './studio/engine.js';
+function PageSections({sections,children}) {
+ const items=React.Children.toArray(children);
+ return <main>{sections.map(s=>items.find(c=>c.props.id===s.id))}</main>;
+}
+function Brand({a,profile,onClick}){return <button className="brand" onClick={onClick} aria-label="Home"><span className="brand-mark">{a.logo?<img src={a.logo} alt=""/>:a.logoText||'CK'}</span><span className="brand-name">{a.brand||profile.name}<span>.</span></span></button>;}
+
 
 function SectionTitle({ number, eyebrow, title }) {
   return (
     <div className="section-title">
       <span>
-        {number} — {eyebrow}
+        {eyebrow}
       </span>
       <h2>{title}</h2>
     </div>
@@ -54,29 +63,40 @@ function LogoBadge({ logo, badge }) {
 
 export default function App() {
   const [dark, setDark] = useState(
-    () => localStorage.getItem("chirag-theme") === "dark",
+    () => localStorage.getItem("chirag-public-theme") !== "light",
   );
   const [menu, setMenu] = useState(false);
   const [viewer, setViewer] = useState(null);
   const closeViewer = useCallback(() => setViewer(null), []);
   const [data, setData] = useState(defaults);
   const [offline, setOffline] = useState(false);
+  const [loaded,setLoaded]=useState(false);
+  const preview=new URLSearchParams(location.search).has('studioPreview')&&window.parent!==window;
+  useEffect(()=>{
+    if(!preview)return;
+    const handler=e=>{if(e.origin===location.origin&&e.source===window.parent&&e.data?.type==='PORTFOLIO_PREVIEW'){setData({...defaults,...e.data.data});setOffline(false);setLoaded(true)}};
+    window.addEventListener('message',handler);
+    window.parent.postMessage({type:'PORTFOLIO_READY'},location.origin);
+    return()=>window.removeEventListener('message',handler);
+  },[preview]);
   useEffect(() => {
+    if(preview)return;
     let alive = true;
     api("/portfolio")
       .then((value) => {
         if (alive) {
           setData({ ...defaults, ...value });
           setOffline(false);
+          setLoaded(true);
         }
       })
       .catch(() => {
-        if (alive) setOffline(true);
+        if (alive) {setOffline(true);setLoaded(true);}
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [preview]);
   const {
     profile,
     skills,
@@ -88,11 +108,28 @@ export default function App() {
     hero,
     about,
     experience,
-    contact,
+    contact, appearance: a, seo,
   } = data;
+  const sections=visibleSections(data);
+  const hasSection=id=>sections.some(s=>s.id===id);
+  useEffect(()=>{
+    const mode=a.mode, preference=preview?null:localStorage.getItem('chirag-public-theme-'+a.theme+'-'+a.mode);
+    setDark(preference&&a.themeToggle?preference==='dark':mode==='system'?window.matchMedia('(prefers-color-scheme: dark)').matches:mode==='dark');
+  },[a.mode,a.theme,a.themeToggle,preview]);
+  useEffect(()=>{
+    if(loaded&&!offline&&!preview&&!sessionStorage.getItem('chirag-visit')){track(data,'visit');sessionStorage.setItem('chirag-visit','1')}
+  },[loaded,offline,preview]);
+  useEffect(()=>{
+    document.title=seo.title||profile.name+' | '+profile.role;
+    function meta(key,value,property=false){let el=document.head.querySelector('meta['+(property?'property':'name')+'="'+key+'"]');if(!el){el=document.createElement('meta');el.setAttribute(property?'property':'name',key);document.head.appendChild(el)}el.content=value||''}
+    meta('description',seo.description||hero.copy);meta('keywords',seo.keywords);meta('og:title',seo.title||profile.name,true);meta('og:description',seo.description||hero.copy,true);meta('og:image',seo.image||a.photo,true);
+    let icon=document.querySelector('link[rel="icon"]');if(!icon){icon=document.createElement('link');icon.rel='icon';document.head.appendChild(icon)}icon.href=a.favicon||a.logo||'/favicon.svg';
+  },[seo,a.favicon,a.logo,a.photo,profile.name,profile.role,hero.copy]);
+  const changeMode=()=>{setDark(!dark);if(!preview)localStorage.setItem('chirag-public-theme-'+a.theme+'-'+a.mode,!dark?'dark':'light')};
   const phoneDigits = profile.phone.replace(/[^0-9]/g, "");
   const resumeLink = offline ? null : resume?.file;
-  const showResume = () =>
+  const showResume = () => {
+    track(data,'resume');
     setViewer({
       title: "Resume · " + profile.name,
       documents: [
@@ -103,6 +140,7 @@ export default function App() {
         },
       ],
     });
+  };
   const showCertificate = () =>
     setViewer({
       title: certificate.title,
@@ -119,13 +157,10 @@ export default function App() {
       title: e.degree,
       documents: (e.documents || []).filter((d) => d.published === true),
     });
-  useEffect(() => {
-    document.title = profile.name + " | " + profile.role;
-  }, [profile.name, profile.role]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("chirag-theme", dark ? "dark" : "light");
+
   }, [dark]);
 
   const scrollTo = (id) => {
@@ -134,47 +169,23 @@ export default function App() {
   };
 
   return (
-    <div className="site">
+    <div className={`site theme-${a.theme} layout-${a.layout} ${dark?"studio-dark":"studio-light"} ${a.animation?"":"no-motion"}`} style={styleVars(a,dark)}>
+      <style>{scopeCss(a.customCss)}</style>
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
       <header className="nav">
-        <button
-          className="brand"
-          onClick={() => scrollTo("home")}
-          aria-label="Home"
-        >
-          <span className="brand-mark">&lt;/&gt;</span>
-          <span className="brand-name">
-            {profile.name.split(" ")[0]}
-            <span>.</span>
-          </span>
-        </button>
-
-        <nav className={menu ? "nav-links open" : "nav-links"}>
-          {[
-            ["about", "About"],
-            ["skills", "Skills"],
-            ["experience", "Projects"],
-            ...(templates.length ? [["templates", "Templates"]] : []),
-            ["education", "Education"],
-            ["contact", "Contact"],
-          ].map(([id, label], i) => (
-            <button key={id} onClick={() => scrollTo(id)}>
-              <small>0{i + 1}</small>
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
+        <Brand a={a} profile={profile} onClick={()=>scrollTo(sections[0]?.id)}/>
+        {a.menu&&<nav className={menu ? "nav-links open" : "nav-links"}>{sections.filter(s=>s.nav).map(s=><button key={s.id} onClick={()=>scrollTo(s.id)}><span>{s.label}</span></button>)}</nav>}
 
         <div className="nav-actions">
-          <button
+          {a.themeToggle&&<button
             className="theme-toggle"
-            onClick={() => setDark(!dark)}
+            onClick={changeMode}
             aria-label="Toggle theme"
           >
             {dark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+          </button>}
           <a
             className="nav-github"
             href={profile.github}
@@ -183,7 +194,7 @@ export default function App() {
           >
             <Github size={18} />
           </a>
-          <a
+          {hasSection("contact")&&<a
             className="hire-button"
             href="#contact"
             onClick={(e) => {
@@ -191,16 +202,17 @@ export default function App() {
               scrollTo("contact");
             }}
           >
-            Let's Talk
+            {a.navButton}
             <ArrowUpRight size={14} />
-          </a>
-          <button className="mobile-menu" onClick={() => setMenu(!menu)}>
+          </a>}
+          {data.extras.hr&&hasSection("studio")&&<button className="nav-hr" onClick={()=>{scrollTo("studio");window.dispatchEvent(new Event("studio-recruiter"))}}>HR mode</button>}
+          {a.menu&&<button className="mobile-menu" onClick={() => setMenu(!menu)}>
             {menu ? <X /> : <Menu />}
-          </button>
+          </button>}
         </div>
       </header>
 
-      <main>
+      <PageSections sections={sections}>
         <section id="home" className="hero container">
           <div className="availability">
             <i /> {hero.availability}
@@ -217,9 +229,7 @@ export default function App() {
               <p className="hero-copy">{hero.copy}</p>
 
               <div className="hero-actions">
-                <button className="primary" onClick={() => scrollTo("contact")}>
-                  Let's connect <ArrowUpRight size={18} />
-                </button>
+                {hasSection("contact")&&<button className="primary" onClick={() => scrollTo("contact")}>{a.heroButton} <ArrowUpRight size={18} /></button>}
                 {resumeLink ? (
                   <a
                     className="secondary"
@@ -248,12 +258,14 @@ export default function App() {
             </div>
 
             <div className="hero-visual">
+              {a.photo&&<img className="studio-hero-photo" src={a.photo} alt={profile.name}/>}
+              <div className="studio-visual-label"><span className="studio-visual-dot"/> FULL STACK ENGINEERING</div>
               <div className="code-card">
                 <div className="window-bar">
                   <span />
                   <span />
                   <span />
-                  <label>chirag.dev</label>
+                  <label>{a.brand||profile.name}.dev</label>
                 </div>
                 <div className="code-body">
                   <div>
@@ -419,14 +431,14 @@ export default function App() {
 
           <div className="project-grid">
             {projects.map((p) => (
-              <ShowcaseCard key={p.id || p.title} item={p} />
+              <ShowcaseCard key={p.id || p.title} item={p} onEngage={()=>track(data,"project")} />
             ))}
           </div>
           {!projects.length && (
             <p className="muted-copy">Projects coming soon.</p>
           )}
         </section>
-        {templates.length > 0 && (
+        {templates.length > 0 && data.extras.marketplace && (
           <section id="templates" className="section container">
             <SectionTitle
               number="04"
@@ -435,7 +447,7 @@ export default function App() {
             />
             <div className="project-grid">
               {templates.map((p) => (
-                <ShowcaseCard key={p.id} item={p} template />
+                <ShowcaseCard key={p.id} item={p} template onEngage={()=>track(data,"template")} />
               ))}
             </div>
           </section>
@@ -504,11 +516,13 @@ export default function App() {
           </div>
         </section>
 
+        <PublicStudio id="studio" data={data}/>
+        <Articles id="blog" data={data}/>
         <section id="contact" className="contact container">
           <div className="contact-box">
             <div>
               <span className="kicker">
-                {templates.length ? "06" : "05"} — LET'S CONNECT
+                LET'S CONNECT
               </span>
               <h2>
                 {contact.title}
@@ -517,7 +531,7 @@ export default function App() {
               </h2>
               <p>{contact.description}</p>
             </div>
-            <div className="contact-links">
+            <div className="contact-links" onClick={()=>track(data,"contact")}>
               <a href={`mailto:${profile.email}`}>
                 <Mail /> <span>Email</span>
                 <b>{profile.email}</b>
@@ -556,29 +570,21 @@ export default function App() {
               )}
             </div>
           </div>
+          <ContactInquiry data={data}/>
         </section>
-      </main>
+      </PageSections>
 
-      <footer className="footer">
+      {a.footer&&<footer className="footer">
         <div className="container footer-inner">
           <div>
-            <button
-              className="brand footer-brand"
-              onClick={() => scrollTo("home")}
-            >
-              <span className="brand-mark">&lt;/&gt;</span>
-              <span className="brand-name">
-                {profile.name.split(" ")[0]}
-                <span>.</span>
-              </span>
-            </button>
+            <Brand a={a} profile={profile} onClick={()=>scrollTo(sections[0]?.id)}/>
             <p>
               {profile.role} · {profile.location}
             </p>
           </div>
           <div className="footer-center">
             <span>
-              © {new Date().getFullYear()} {profile.name}
+              {a.footerText||("© "+new Date().getFullYear()+" "+profile.name)}
             </span>
             {/* <a className="admin-footer-link" href="/admin">
               Admin login
@@ -605,7 +611,8 @@ export default function App() {
             </a>
           </div>
         </div>
-      </footer>
+      </footer>}
+      <ChatAssistant data={data}/>
       {viewer && (
         <DocumentViewer
           title={viewer.title}

@@ -1,3 +1,4 @@
+import {appearance,ai,seo,extras} from "../studio/config.js";
 export const profile = {
   name: "Chirag Kumawat",
   role: "Full Stack Developer",
@@ -80,6 +81,7 @@ export const education = [
 
 
 export const content = {
+ appearance,ai,seo,extras,
  profile,
  skills,
  projects: projects.map((p,i)=>({...p,id:'original-'+(i+1),images:[], liveUrl:'', published:true})),

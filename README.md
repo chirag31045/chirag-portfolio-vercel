@@ -1,4 +1,6 @@
-# Chirag Kumawat Portfolio + Admin — Vercel version
+# Chirag AI Portfolio Studio 2.0 — Vercel version
+
+**Start here:** [STUDIO_SETUP.md](STUDIO_SETUP.md) for all new features, local setup, AI engines and Vercel update steps. The original project instructions below are retained for reference.
 
 A simple two-folder MERN-style project. Frontend is React + Vite; backend is Node.js with MongoDB Atlas for deployment, or SQLite for quick local development.
 
