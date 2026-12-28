@@ -1,233 +1,49 @@
-import React, { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import {
-  Download,
-  ExternalLink,
-  FileText,
-  Image as ImageIcon,
-  X,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import React,{useEffect,useState} from 'react';
+import {Download,ExternalLink,FileText,Image as ImageIcon,ChevronLeft,ChevronRight,Maximize2,Minimize2,ZoomIn,ZoomOut,ShieldCheck,LoaderCircle,AlertCircle} from 'lucide-react';
+import {Popup,PopupHeader} from './Popup.jsx';
 
-export function fileUrl(file, action) {
-  if (!file) return "";
-  return file + (file.includes("?") ? "&" : "?") + action + "=1";
-}
-export function adminEducationUrl(file) {
-  return (
-    file?.replace("/api/education-files/", "/api/admin/education-files/") || ""
-  );
-}
+export function fileUrl(file,action){if(!file)return '';return file+(file.includes('?')?'&':'?')+action+'=1';}
+export function adminEducationUrl(file){return file?.replace('/api/education-files/','/api/admin/education-files/')||'';}
 
-/** Native first-party PDF/image preview, never sends documents to an external viewer. */
-export default function DocumentViewer({
-  title,
-  documents = [],
-  onClose,
-  privateDocument = false,
-}) {
-  const [index, setIndex] = useState(0);
-  const closeRef = useRef(null);
-  const doc = documents[index] || documents[0];
-  const url = doc && fileUrl(doc.file, "preview");
-  useEffect(() => {
-    const active = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-    const keyboard = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", keyboard);
-    return () => {
-      document.removeEventListener("keydown", keyboard);
-      document.body.style.overflow = previousOverflow;
-      active?.focus?.();
-    };
-  }, [onClose]);
-  const [privateUrl, setPrivateUrl] = useState(""),
-    [previewError, setPreviewError] = useState("");
-  // Private preview bytes stay in this modal and its temporary object URL.
-  useEffect(() => {
-    setPreviewError("");
-    setPrivateUrl("");
-    if (!privateDocument || !url) return;
-    const controller = new AbortController();
-    let objectUrl = "";
-    fetch(url, {
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok)
-          throw new Error(
-            "Document unavailable. Check your admin or vault session.",
-          );
-        const type = response.headers.get("content-type") || "";
-        if (!type.startsWith("image/") && !type.includes("application/pdf"))
-          throw new Error("Unable to preview this document.");
-        const blob = await response.blob();
-        if (controller.signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        setPrivateUrl(objectUrl);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setPreviewError(e.message);
-      });
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [privateDocument, url]);
-  const src = privateDocument ? privateUrl : url;
-  return createPortal(
-    <div
-      className="document-overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        className="document-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <header className="document-header">
-          <div>
-            <span className="document-kicker">
-              {privateDocument ? "PRIVATE DOCUMENT" : "DOCUMENT PREVIEW"}
-            </span>
-            <h2>{title}</h2>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            className="document-close"
-            aria-label="Close document viewer"
-            onClick={onClose}
-          >
-            <X size={23} />
-          </button>
-        </header>
-        {documents.length > 1 && (
-          <div className="document-tabs" aria-label="Available documents">
-            {documents.map((d, i) => (
-              <button
-                type="button"
-                key={d.id || d.file + i}
-                className={index === i ? "active" : ""}
-                onClick={() => setIndex(i)}
-              >
-                {d.mime?.startsWith("image/") ? (
-                  <ImageIcon size={16} />
-                ) : (
-                  <FileText size={16} />
-                )}
-                <span>{d.title}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {doc ? (
-          <>
-            <div className="document-toolbar">
-              <div className="document-current">
-                <strong>{doc.title}</strong>
-                <small>
-                  {doc.mime?.startsWith("image/") ? "Image" : "PDF document"}
-                </small>
-              </div>
-              <div className="document-toolbar-actions">
-                {!privateDocument && (
-                  <a
-                    className="document-secondary"
-                    href={fileUrl(doc.file, "preview")}
-                    rel="noreferrer"
-                  >
-                    <ExternalLink size={16} /> Open
-                  </a>
-                )}
-                <a
-                  className="document-download"
-                  href={fileUrl(doc.file, "download")}
-                  download
-                >
-                  <Download size={17} /> Download
-                </a>
-              </div>
-            </div>
-            <div
-              className={
-                "document-preview " +
-                (doc.mime?.startsWith("image/")
-                  ? "document-image"
-                  : "document-pdf")
-              }
-            >
-              {previewError ? (
-                <p className="document-empty">{previewError}</p>
-              ) : !src ? (
-                <p className="document-empty">Loading secure preview…</p>
-              ) : doc.mime?.startsWith("image/") ? (
-                <img
-                  src={src}
-                  alt={doc.title}
-                  onError={() =>
-                    setPreviewError(
-                      "Image preview could not load. Try the download button.",
-                    )
-                  }
-                />
-              ) : (
-                <iframe
-                  key={src}
-                  title={doc.title + " PDF preview"}
-                  src={src + "#view=FitH"}
-                  referrerPolicy="no-referrer"
-                />
-              )}
-            </div>
-            {documents.length > 1 && (
-              <footer className="document-pagination">
-                <button
-                  type="button"
-                  className="document-secondary"
-                  disabled={index === 0}
-                  onClick={() => setIndex((i) => i - 1)}
-                >
-                  <ChevronLeft size={17} /> Previous
-                </button>
-                <span>
-                  {index + 1} / {documents.length}
-                </span>
-                <button
-                  type="button"
-                  className="document-secondary"
-                  disabled={index === documents.length - 1}
-                  onClick={() => setIndex((i) => i + 1)}
-                >
-                  Next <ChevronRight size={17} />
-                </button>
-              </footer>
-            )}
-            <p className="document-help">
-              {privateDocument
-                ? "Only a signed-in, authorized admin can retrieve this file."
-                : "If the PDF preview is not supported on your device, use Open or Download."}
-            </p>
-          </>
-        ) : (
-          <div className="document-empty">
-            <FileText size={40} />
-            <h3>No documents available</h3>
-            <p>Documents will appear here when they are published.</p>
-          </div>
-        )}
-      </section>
-    </div>,
-    document.body,
-  );
+/** Public PDF/image and locally retrieved private bytes use the same viewer.
+ * Private files are never routed through an external document service. */
+export default function DocumentViewer({title,documents=[],onClose,privateDocument=false}){
+ const [index,setIndex]=useState(0),[expanded,setExpanded]=useState(false),[zoom,setZoom]=useState(100),[privateUrl,setPrivateUrl]=useState(''),[previewError,setPreviewError]=useState(''),[ready,setReady]=useState(false);
+ const doc=documents[index]||documents[0],url=doc&&fileUrl(doc.file,'preview'),isImage=doc?.mime?.startsWith('image/');
+ useEffect(()=>{setPreviewError('');setPrivateUrl('');setReady(false);setZoom(100);
+  if(!privateDocument||!url)return;
+  const controller=new AbortController();let objectUrl='';
+  fetch(url,{credentials:'same-origin',cache:'no-store',signal:controller.signal}).then(async response=>{
+   if(!response.ok)throw new Error('Document unavailable. Check your admin or vault session.');
+   const type=response.headers.get('content-type')||'';
+   if(!type.startsWith('image/')&&!type.includes('application/pdf'))throw new Error('Unable to preview this document.');
+   const blob=await response.blob();if(controller.signal.aborted)return;
+   objectUrl=URL.createObjectURL(blob);setPrivateUrl(objectUrl);
+  }).catch(e=>{if(!controller.signal.aborted)setPreviewError(e.message);});
+  return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
+ },[privateDocument,url]);
+ const src=privateDocument?privateUrl:url;
+ const change=i=>{setIndex(i);setZoom(100);setPreviewError('');setReady(false);};
+ return <Popup title={title||'Document preview'} variant="document" className={expanded?'popup-expanded':''} onClose={onClose}>
+  <PopupHeader title={title||'Document preview'} subtitle={privateDocument?'Private, authorized document':'Document preview'} icon={privateDocument?ShieldCheck:FileText} onClose={onClose}>
+   <button type="button" className="popup-icon popup-expand" onClick={()=>setExpanded(v=>!v)} aria-label={expanded?'Restore viewer size':'Expand viewer'}>{expanded?<Minimize2 size={19}/>:<Maximize2 size={19}/>}</button>
+  </PopupHeader>
+  {documents.length>1&&<div className="document-tabs popup-document-tabs" aria-label="Available documents">{documents.map((d,i)=><button type="button" key={d.id||d.file+i} aria-pressed={index===i} className={index===i?'active':''} onClick={()=>change(i)}>{d.mime?.startsWith('image/')?<ImageIcon size={16}/>:<FileText size={16}/>}<span>{d.title}</span></button>)}</div>}
+  <div className="document-scroll">
+  {doc?<><div className="document-toolbar popup-document-toolbar">
+   <div className="document-current"><strong>{doc.title||title}</strong><small>{isImage?'Image document':'PDF document'} {documents.length>1?' · '+(index+1)+' of '+documents.length:''}</small></div>
+   <div className="document-toolbar-actions">
+    {isImage&&<div className="popup-zoom"><button className="popup-icon" type="button" disabled={zoom<=50} onClick={()=>setZoom(v=>Math.max(50,v-25))} aria-label="Zoom out"><ZoomOut size={17}/></button><button type="button" className="popup-button secondary zoom-reset" onClick={()=>setZoom(100)} aria-label="Reset image zoom">{zoom}%</button><button className="popup-icon" type="button" disabled={zoom>=200} onClick={()=>setZoom(v=>Math.min(200,v+25))} aria-label="Zoom in"><ZoomIn size={17}/></button></div>}
+    {!privateDocument&&<a className="popup-button secondary" href={fileUrl(doc.file,'preview')} target="_blank" rel="noreferrer"><ExternalLink size={16}/> Open</a>}
+    <a className="popup-button primary" href={fileUrl(doc.file,'download')} download><Download size={17}/> Download</a>
+   </div>
+  </div>
+  <div className={'popup-document-preview '+(isImage?'is-image':'is-pdf')}>
+   {previewError?<div className="popup-empty" role="alert"><AlertCircle size={32}/><h3>Preview unavailable</h3><p>{previewError}</p></div>:!src?<div className="popup-empty" role="status"><LoaderCircle className="spin" size={31}/><p>Loading document…</p></div>:isImage?<div className="document-image-stage" style={{minWidth:zoom>100?zoom+'%':'100%'}}>{!ready&&<span className="popup-loading" role="status"><LoaderCircle className="spin" size={22}/> Loading image…</span>}<img src={src} alt={doc.title||title} style={{width:Math.min(zoom,100)+'%'}} onLoad={()=>setReady(true)} onError={()=>setPreviewError('Image could not load. Try the download button.')}/></div>:<><iframe key={src} title={(doc.title||title)+' PDF preview'} src={src+'#view=FitH'} referrerPolicy="no-referrer" onLoad={()=>setReady(true)}/>{!ready&&<span className="popup-loading" role="status"><LoaderCircle className="spin" size={20}/> Loading PDF…</span>}</>}
+  </div>
+  <p className="popup-document-help">{privateDocument?'Only an authorized admin can retrieve this file. Downloading creates a copy on your device.':'If your browser cannot display the PDF, use Open or Download.'}</p>
+  </>:<div className="popup-empty"><FileText size={40}/><h3>No documents available</h3><p>Documents will appear here when they are published.</p></div>}
+  </div>
+  {documents.length>1&&<footer className="popup-document-footer"><button type="button" className="popup-button secondary" disabled={index===0} onClick={()=>change(index-1)}><ChevronLeft size={17}/> Previous</button><span>{index+1} / {documents.length}</span><button type="button" className="popup-button secondary" disabled={index===documents.length-1} onClick={()=>change(index+1)}>Next <ChevronRight size={17}/></button></footer>}
+ </Popup>;
 }

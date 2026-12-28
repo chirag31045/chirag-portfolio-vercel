@@ -33,12 +33,20 @@ export async function connectDatabase() {
    const client = new MongoClient(config.mongodbUri, {serverSelectionTimeoutMS:10000,maxPoolSize:5});
    await client.connect();
    const db = client.db(config.mongodbDb);
-   const sections = db.collection('sections'), assets = db.collection('assets'), sessions = db.collection('sessions'), attempts=db.collection('loginAttempts'), vault=db.collection('identityVault'), analytics=db.collection('studioAnalytics'), history=db.collection('studioHistory'), inbox=db.collection('studioInbox'), chats=db.collection('studioChats');
+   const sections = db.collection('sections'), assets = db.collection('assets'), sessions = db.collection('sessions'), attempts=db.collection('loginAttempts'), vault=db.collection('identityVault'), analytics=db.collection('studioAnalytics'), history=db.collection('studioHistory'), inbox=db.collection('studioInbox'), chats=db.collection('studioChats'),records=db.collection('nextRecords');
    await Promise.all(Object.entries(defaults).map(async ([key,value])=>{try{await sections.updateOne({_id:key},{$setOnInsert:{value}},{upsert:true});}catch(e){if(e.code!==11000)throw e;}}));
+   await records.createIndex({kind:1,updatedAt:-1});
    await sessions.createIndex({expiresAt:1},{expireAfterSeconds:0});
    await attempts.createIndex({expiresAt:1},{expireAfterSeconds:0});
    await chats.createIndex({expiresAt:1},{expireAfterSeconds:0});
    return seedDocuments({
+     async listRecords(kind){return (await records.find({kind},{projection:{_id:0}}).sort({updatedAt:-1}).limit(500).toArray());},
+     async getRecord(kind,id){const r=await records.findOne({_id:kind+':'+id},{projection:{_id:0}});return r;},
+     async createRecord(kind,id,value){try{await records.insertOne({...value,kind,id,_id:kind+':'+id});return true}catch(e){if(e.code===11000)return false;throw e;}},
+     async replaceRecordIf(kind,id,revision,value){return (await records.replaceOne({_id:kind+':'+id,revision},{...value,kind,id,_id:kind+':'+id})).matchedCount===1;},
+     async putRecord(kind,id,value){await records.replaceOne({_id:kind+':'+id},{...value,kind,id,_id:kind+':'+id},{upsert:true});},
+     async deleteRecord(kind,id){return (await records.deleteOne({_id:kind+':'+id})).deletedCount>0;},
+     async getSession(hash){return await sessions.findOne({_id:hash,expiresAt:{$gt:new Date()}},{projection:{_id:0}});},
      async getContent(){return Object.fromEntries((await sections.find().toArray()).map(({_id,value})=>[_id,value]));},
      async trackEvent(day,event){await analytics.updateOne({_id:day},{$inc:{[event]:1}},{upsert:true});},
      async addInquiry(value){await inbox.insertOne({...value,_id:value.id});},
@@ -67,7 +75,7 @@ export async function connectDatabase() {
        return record.count;
      },
      async clearLoginAttempts(key){await attempts.deleteOne({_id:key});},
-     async createSession(hash,expires){await sessions.insertOne({_id:hash,expiresAt:new Date(expires)});},
+     async createSession(hash,expires,meta={}){await sessions.insertOne({_id:hash,expiresAt:new Date(expires),meta});},
      async sessionValid(hash){return !!await sessions.findOne({_id:hash,expiresAt:{$gt:new Date()}});},
      async deleteSession(hash){await sessions.deleteOne({_id:hash});},
      close:()=>client.close()
@@ -80,9 +88,18 @@ export async function connectDatabase() {
  db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS sections (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL); CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS identity_vault (slot TEXT PRIMARY KEY, mime TEXT NOT NULL, size INTEGER NOT NULL, updatedAt TEXT NOT NULL, payload TEXT NOT NULL)');
  if(!db.prepare('PRAGMA table_info(assets)').all().some(c=>c.name==='scope'))db.exec("ALTER TABLE assets ADD COLUMN scope TEXT NOT NULL DEFAULT 'public'");
  db.exec('CREATE TABLE IF NOT EXISTS studio_analytics (day TEXT, event TEXT, count INTEGER NOT NULL, PRIMARY KEY(day,event)); CREATE TABLE IF NOT EXISTS studio_history (id INTEGER PRIMARY KEY, key TEXT, value TEXT, at TEXT); CREATE TABLE IF NOT EXISTS studio_inbox (id TEXT PRIMARY KEY, at TEXT, value TEXT); CREATE TABLE IF NOT EXISTS studio_chats (id INTEGER PRIMARY KEY, at TEXT, value TEXT)');
+ db.exec('CREATE TABLE IF NOT EXISTS next_records (kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(kind,id)); CREATE INDEX IF NOT EXISTS next_records_kind ON next_records(kind,updatedAt)');
+ if(!db.prepare('PRAGMA table_info(sessions)').all().some(c=>c.name==='meta'))db.exec("ALTER TABLE sessions ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'");
  const seed=db.prepare('INSERT OR IGNORE INTO sections VALUES (?,?)');
  for(const [key,value] of Object.entries(defaults)) seed.run(key,JSON.stringify(value));
  return seedDocuments({
+   async listRecords(kind){return db.prepare('SELECT value FROM next_records WHERE kind=? ORDER BY updatedAt DESC LIMIT 500').all(kind).map(r=>JSON.parse(r.value));},
+   async getRecord(kind,id){const r=db.prepare('SELECT value FROM next_records WHERE kind=? AND id=?').get(kind,id);return r?JSON.parse(r.value):null;},
+   async createRecord(kind,id,value){return db.prepare('INSERT OR IGNORE INTO next_records VALUES (?,?,?,?)').run(kind,id,JSON.stringify({...value,kind,id}),value.updatedAt||new Date().toISOString()).changes===1;},
+   async replaceRecordIf(kind,id,revision,value){return db.prepare("UPDATE next_records SET value=?,updatedAt=? WHERE kind=? AND id=? AND json_extract(value,'$.revision')=?").run(JSON.stringify({...value,kind,id}),value.updatedAt||new Date().toISOString(),kind,id,revision).changes===1;},
+   async putRecord(kind,id,value){db.prepare('INSERT INTO next_records VALUES (?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt').run(kind,id,JSON.stringify({...value,kind,id}),value.updatedAt||new Date().toISOString());},
+   async deleteRecord(kind,id){return db.prepare('DELETE FROM next_records WHERE kind=? AND id=?').run(kind,id).changes>0;},
+   async getSession(hash){const r=db.prepare('SELECT meta FROM sessions WHERE hash=? AND expires>?').get(hash,Date.now());return r?{meta:JSON.parse(r.meta)}:null;},
    async getContent(){return Object.fromEntries(db.prepare('SELECT key,value FROM sections').all().map(({key,value})=>[key,JSON.parse(value)]));},
    async trackEvent(day,event){db.prepare('INSERT INTO studio_analytics VALUES(?,?,1) ON CONFLICT(day,event) DO UPDATE SET count=count+1').run(day,event);},
    async addInquiry(value){db.prepare('INSERT INTO studio_inbox VALUES(?,?,?)').run(value.id,value.at,JSON.stringify(value));},
@@ -108,7 +125,7 @@ export async function connectDatabase() {
      return db.prepare('INSERT INTO login_attempts VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count').get(key,expires).count;
    },
    async clearLoginAttempts(key){db.prepare('DELETE FROM login_attempts WHERE key=?').run(key);},
-   async createSession(hash,expires){db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());db.prepare('INSERT INTO sessions VALUES (?,?)').run(hash,expires);},
+   async createSession(hash,expires,meta={}){db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());db.prepare('INSERT INTO sessions(hash,expires,meta) VALUES (?,?,?)').run(hash,expires,JSON.stringify(meta));},
    async sessionValid(hash){return !!db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>?').get(hash,Date.now());},
    async deleteSession(hash){db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);},
    close:()=>db.close()

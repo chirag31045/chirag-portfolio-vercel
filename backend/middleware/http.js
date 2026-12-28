@@ -6,7 +6,7 @@ export function json(res,status,data){
 export async function readBytes(req,limit){
  const chunks=[];let size=0;
  if(Number(req.headers['content-length'])>limit) throw new HttpError(413,'File or request is too large.');
- for await(const chunk of req){size+=chunk.length;if(size>limit)throw new HttpError(413,'File or request is too large.');chunks.push(chunk);}
+ if(typeof req[Symbol.asyncIterator]==='function'){for await(const chunk of req){const b=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);size+=b.length;if(size>limit)throw new HttpError(413,'File or request is too large.');chunks.push(b);}}
  // Normally the IncomingMessage stream is available. Some function adapters
  // expose a previously parsed body instead; honor the same size limit.
  if(!size&&req.body!==undefined){

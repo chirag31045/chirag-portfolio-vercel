@@ -1,0 +1,34 @@
+export const nextDefaults={
+ features:{hero3d:true,timeline:true,terminal:true,command:true,showcase:true,dashboard:true,careerTools:true,booking:true,feedback:true,clientPortal:true,github:true,push:false,pwa:true},
+ header:{style:'standard',showGithub:true,showHR:true,customLinks:[]},
+ footer:{style:'standard',text:'',links:[]},
+ banner:{enabled:false,text:'',link:'',label:'Learn more',start:'',end:''},
+ popup:{enabled:false,title:'Let’s build something together',text:'Have a project in mind? Let’s connect.',button:'Contact',link:'#contact',start:'',end:''},
+ maintenance:{enabled:false,title:'Portfolio under maintenance',message:'I am updating the website. Please check back soon.'},
+ animation:'subtle',pages:[],form:{enabled:true,title:'Project inquiry',fields:[{id:'company',label:'Company',type:'text',required:false,options:[]},{id:'budget',label:'Budget range',type:'select',required:false,options:['Under ₹10,000','₹10,000–25,000','₹25,000+']}]},
+ services:[{id:'portfolio',name:'Portfolio website',price:0,description:'Responsive personal website'},{id:'business',name:'Business website',price:0,description:'Responsive business website and contact form'},{id:'application',name:'Full stack application',price:0,description:'Starting estimate; scope and requirements affect pricing'}],
+ testimonials:[],caseStudies:[],availability:'Open to full-time developer opportunities and freelance projects',currency:'INR'
+};
+export const featureLabels={hero3d:'Interactive 3D hero',timeline:'Career timeline',terminal:'Developer terminal',command:'Command palette (Ctrl + K)',showcase:'Project case studies',dashboard:'Developer dashboard',careerTools:'Advanced career & AI tools',booking:'Project booking & pricing',feedback:'Visitor feedback',clientPortal:'Client portal',github:'GitHub repository explorer',push:'Opt-in web push',pwa:'Installable PWA'};
+export const recordGroups={
+ career:{
+ jobs:{title:'Job applications',icon:'BriefcaseBusiness',fields:[['company','Company','text',true],['role','Job role','text',true],['link','Application link','url'],['status','Status','select',['Wishlist','Applied','Interview','Offer','Rejected','Withdrawn']],['date','Applied date','date'],['salary','Salary expectation','text'],['contact','Recruiter contact','text'],['notes','Notes','textarea']],summary:['company','role','status']},
+ recruiters:{title:'Recruiter contacts',fields:[['name','Name','text',true],['company','Company','text'],['email','Email','email'],['phone','Phone / WhatsApp','text'],['notes','Notes','textarea']],summary:['name','company','email']},
+ interviews:{title:'Interviews',fields:[['company','Company','text',true],['role','Position','text',true],['date','Date','date',true],['time','Time (IST)','time'],['link','Meeting link','url'],['status','Status','select',['Scheduled','Completed','Rescheduled','Cancelled']],['notes','Preparation / feedback','textarea']],summary:['company','date','status']},
+ resumes:{title:'Resume versions',fields:[['name','Version name','text',true],['role','Target role','text'],['file','Resume link','url'],['date','Version date','date'],['content','Resume text','textarea']],summary:['name','role','date']},
+ questions:{title:'Interview question bank',fields:[['topic','Topic','text',true],['question','Question','textarea',true],['answer','Your answer / reference','textarea'],['difficulty','Difficulty','select',['Basic','Intermediate','Advanced']],['status','Practice status','select',['New','Practicing','Mastered']]],summary:['topic','difficulty','status']},
+ recruiterfeedback:{title:'Recruiter feedback',fields:[['company','Company','text',true],['date','Date','date'],['feedback','Feedback','textarea',true],['action','Follow-up action','textarea']],summary:['company','date','action']}
+ },
+ business:{
+ clients:{title:'Clients',fields:[['name','Client name','text',true],['company','Company','text'],['email','Email','email'],['phone','Phone','text'],['notes','Private notes','textarea']],summary:['name','company','email']},
+ clientprojects:{title:'Client projects',fields:[['title','Project name','text',true],['clientId','Client','client'],['status','Status','select',['Planned','In progress','Review','Delivered','On hold']],['progress','Progress (%)','number'],['due','Due date','date'],['description','Client-visible update','textarea'],['link','Deliverable URL','url']],summary:['title','status','progress']},
+ quotes:{title:'Quotations',fields:[['title','Quote title','text',true],['clientId','Client','client'],['description','Scope / line items','textarea',true],['amount','Base amount (₹)','number'],['tax','Tax (%)','number'],['status','Status','select',['Draft','Sent','Accepted','Declined']],['date','Valid until','date']],summary:['title','amount','status']},
+ invoices:{title:'Invoices',fields:[['title','Invoice number / title','text',true],['clientId','Client','client'],['description','Line items','textarea',true],['amount','Base amount (₹)','number'],['tax','Tax (%)','number'],['status','Payment status','select',['Draft','Unpaid','Paid','Cancelled']],['date','Due date','date']],summary:['title','amount','status']},
+ bookings:{title:'Booking requests',fields:[['name','Name','text',true],['email','Email','email',true],['service','Service','text',true],['date','Requested date','date'],['time','Time (IST)','time'],['status','Status','select',['Requested','Confirmed','Completed','Cancelled']],['message','Requirements','textarea'],['clientId','Client','client']],summary:['name','service','status']},
+ tickets:{title:'Support tickets',fields:[['title','Subject','text',true],['clientId','Client','client'],['message','Message','textarea',true],['priority','Priority','select',['Normal','High','Low']],['status','Status','select',['Open','In progress','Resolved']],['reply','Client-visible reply','textarea']],summary:['title','priority','status']},
+ feedback:{title:'Visitor feedback',fields:[['name','Name','text',true],['email','Email','email'],['message','Feedback','textarea',true],['rating','Rating (1–5)','number'],['permission','Publication permission','select',['Private only','Permission to publish']],['status','Status','select',['New','Reviewed','Approved','Rejected']]],summary:['name','rating','status']},
+ proposals:{title:'Project proposals',fields:[['title','Proposal title','text',true],['clientId','Client','client'],['description','Scope and milestones','textarea',true],['amount','Estimated cost (₹)','number'],['date','Target date','date'],['status','Status','select',['Draft','Sent','Accepted','Declined']]],summary:['title','amount','status']},
+ customforms:{title:'Custom form submissions',fields:[['name','Name','text',true],['email','Email','email',true],['message','Submitted fields','textarea',true],['status','Status','select',['New','Reviewed','Closed']]],summary:['name','email','status']}
+ }
+};
+export const records=Object.assign({},recordGroups.career,recordGroups.business);

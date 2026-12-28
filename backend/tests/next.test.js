@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nextDefaults} from '../next/config.js';
+import {validateAdvanced,publicAdvanced,validateRecord} from '../next/validate.js';
+import {totpAt,passwordHash,passwordValid} from '../next/security.js';
+test('Advanced builder validates scheduled pages, safe links, form inputs and record schema',()=>{
+ const v=validateAdvanced(nextDefaults);assert.equal(v.services.length,3);
+ const page={id:'page-1',slug:'test',title:'Test',description:'',published:true,publishAt:'2099-01-01',blocks:[]};
+ assert.equal(publicAdvanced({...v,pages:[page]}).pages.length,0);
+ assert.throws(()=>validateAdvanced({...v,header:{...v.header,customLinks:[{label:'X',url:'javascript:alert(1)'}]}}));
+ assert.throws(()=>validateRecord('clientprojects',{title:'Test',progress:101}));
+ assert.equal(totpAt('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',1),'287082');
+ const hash=passwordHash('test-long-password');assert.ok(passwordValid('test-long-password',hash));assert.equal(passwordValid('wrong',hash),false);
+});
+test('V4 authenticated CRUD, editor access, client isolation, public requests, pages and metrics',async()=>{
+ process.env.SQLITE_PATH=':memory:';process.env.DB_PROVIDER='sqlite';process.env.ADMIN_EMAIL='owner@example.com';process.env.ADMIN_PASSWORD='Owner-Testing-2026';process.env.COOKIE_SECURE='false';process.env.PUBLIC_ORIGIN='';
+ const {connectDatabase}=await import('../config/database.js'),{makeServer}=await import('../server.js');
+ const db=await connectDatabase(),server=makeServer(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port+'/api';
+ const req=(route,method='GET',value,cookie='')=>fetch(base+route,{method,headers:{'Content-Type':'application/json',...(cookie?{cookie}:{})},...(value!==undefined?{body:JSON.stringify(value)}:{})});
+ const login=async(path,email,password)=>{const r=await req(path,'POST',{email,password});assert.equal(r.status,200,await r.clone().text());return r.headers.get('set-cookie').split(';')[0]};
+ const create=async(kind,value,cookie)=>{const r=await req('/admin/next/records/'+kind,'POST',value,cookie);assert.equal(r.status,201,await r.clone().text());return r.json()};
+ try{
+  assert.equal((await req('/admin/next/records/jobs')).status,401);
+  const owner=await login('/admin/login','owner@example.com','Owner-Testing-2026');
+  assert.equal((await (await req('/admin/next/session','GET',undefined,owner)).json()).role,'owner');
+  const job=await create('jobs',{company:'QA Company',role:'Developer',status:'Applied'},owner);
+  assert.equal((await req('/admin/next/records/jobs/'+job.id,'PUT',{...job,status:'Interview'},owner)).status,200);
+  assert.equal((await (await req('/admin/next/records/jobs','GET',undefined,owner)).json())[0].status,'Interview');
+  const c1=await create('clients',{name:'Client One',email:'one@example.com'},owner),c2=await create('clients',{name:'Client Two',email:'two@example.com'},owner);
+  const createAccount=async(value)=>{const r=await req('/admin/next/accounts','POST',value,owner);assert.equal(r.status,201,await r.clone().text())};
+  await createAccount({email:'editor@example.com',role:'editor',password:'Editor-Testing-2026'});
+  await createAccount({email:'one@example.com',role:'client',clientId:c1.id,password:'Client-Testing-2026'});
+  await create('clientprojects',{title:'One project',clientId:c1.id,progress:42},owner);await create('clientprojects',{title:'Two private project',clientId:c2.id,progress:12},owner);
+  const editor=await login('/admin/login','editor@example.com','Editor-Testing-2026');
+  assert.equal((await req('/admin/next/records/jobs','GET',undefined,editor)).status,403);
+  assert.equal((await req('/admin/identity','GET',undefined,editor)).status,403);
+  assert.equal((await req('/admin/next/accounts','GET',undefined,editor)).status,403);
+  const client=await login('/client/login','one@example.com','Client-Testing-2026');
+  const dash=await (await req('/client/dashboard','GET',undefined,client)).json();assert.deepEqual(dash.clientprojects.map(x=>x.title),['One project']);
+  assert.equal((await req('/client/ticket','POST',{title:'Help',message:'Please review',priority:'Normal'},client)).status,201);
+  assert.equal((await req('/admin/next/records/jobs','GET',undefined,client)).status,401);
+  const a={...nextDefaults,pages:[{id:'page-one',slug:'hello',title:'Hello',description:'Test',published:true,publishAt:'',blocks:[{id:'block-one',type:'text',title:'Hello',body:'World',url:''}]},{id:'page-two',slug:'secret-draft',title:'Draft',description:'',published:false,publishAt:'',blocks:[]}]};
+  assert.equal((await req('/admin/content/advanced','PUT',a,editor)).status,200);
+  const pub=await (await req('/portfolio')).json();assert.deepEqual(pub.advanced.pages.map(x=>x.slug),['hello']);assert.equal(pub.jobs,undefined);
+  assert.equal((await req('/next/booking','POST',{name:'Test Visitor',email:'visitor@example.com',service:'portfolio',date:'2027-01-01',consent:true})).status,201);
+  assert.equal((await req('/next/form','POST',{name:'Test Visitor',email:'visitor@example.com',answers:{company:'Test',budget:'₹10,000–25,000'},consent:true})).status,201);
+  assert.equal((await req('/next/feedback','POST',{name:'Test Visitor',message:'Very useful',rating:5,consent:true})).status,201);
+  assert.equal((await (await req('/admin/next/records/bookings','GET',undefined,owner)).json()).length,1);
+  const sitemap=await (await req('/next/sitemap')).text();assert.match(sitemap,/page\/hello/);assert.doesNotMatch(sitemap,/secret-draft/);
+  assert.equal((await req('/next/metric','POST',{event:'visit',device:'mobile',browser:'Chrome'})).status,200);
+  const analytics=await (await req('/admin/next/analytics','GET',undefined,owner)).json();assert.equal(analytics.days[0].device_mobile,1);
+  const accounts=await (await req('/admin/next/accounts','GET',undefined,owner)).json();assert.ok(accounts.every(a=>!a.passwordHash&&!a.totpSecret));
+  const one=accounts.find(a=>a.email==='one@example.com');assert.equal((await req('/admin/next/accounts/'+one.id,'DELETE',undefined,owner)).status,200);assert.equal((await req('/client/dashboard','GET',undefined,client)).status,401);
+  assert.ok((await (await req('/admin/next/activity','GET',undefined,owner)).json()).length>=5);
+ }finally{await new Promise(r=>server.close(r));await db.close()}
+});

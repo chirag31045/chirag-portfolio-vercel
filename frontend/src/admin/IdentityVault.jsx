@@ -2,6 +2,7 @@ import React,{useEffect,useState,useCallback} from 'react';
 import { ShieldCheck,LockKeyhole,UnlockKeyhole,Upload,FileText,Eye,Download,Trash2,AlertCircle,CheckCircle2 } from 'lucide-react';
 import { api,uploadIdentityFile } from '../api.js';
 import DocumentViewer,{fileUrl} from '../components/DocumentViewer.jsx';
+import {useConfirm,useToast} from '../components/Popup.jsx';
 
 const slots=[
  ['aadhaar-front','Aadhaar card','Front or complete PDF'],
@@ -10,6 +11,7 @@ const slots=[
  ['pan-back','PAN back','Optional']
 ];
 export default function IdentityVault({onError}){
+ const confirmAction=useConfirm(),toast=useToast();
  const [state,setState]=useState(null),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(null),[viewer,setViewer]=useState(null);
  const closeViewer=useCallback(()=>setViewer(null),[]);
  function error(e){
@@ -40,9 +42,9 @@ export default function IdentityVault({onError}){
   catch(e){error(e);}finally{setBusy(false);}
  }
  async function remove(slot){
-  if(!window.confirm('Permanently remove this confidential identity document?'))return;
+  if(!await confirmAction({title:'Delete confidential document?',description:'This encrypted identity file will be permanently removed from the vault. This cannot be undone.',tone:'danger',confirmLabel:'Delete document'}))return;
   setBusy(true);setMessage(null);
-  try{await api('/admin/identity/'+slot,{method:'DELETE'});setState(s=>({...s,documents:s.documents.filter(x=>x.slot!==slot)}));setMessage({text:'Identity document deleted.'});}
+  try{await api('/admin/identity/'+slot,{method:'DELETE'});setState(s=>({...s,documents:s.documents.filter(x=>x.slot!==slot)}));setMessage({text:'Identity document deleted.'});toast('Confidential document deleted.');}
   catch(e){error(e);}finally{setBusy(false);}
  }
  const docFor=slot=>state?.documents?.find(d=>d.slot===slot);

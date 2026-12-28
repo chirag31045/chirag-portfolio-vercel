@@ -60,17 +60,17 @@ export async function educationDownload(db,res,id,params,admin=false){
 function collectReferences(content){
  const refs=new Set();
  function visit(value){
-  if(typeof value==='string'&&/^\/api\/(files|education-files)\//.test(value))refs.add(value.split('/').pop());
+  if(typeof value==='string'){let path=value;try{path=new URL(value).pathname}catch{}const match=path.match(/^\/api\/(?:files|education-files)\/([a-f0-9-]{36})(?:\?|$)/);if(match)refs.add(match[1]);}
   else if(value&&typeof value==='object')Object.values(value).forEach(visit);
  }
  visit(content);return refs;
 }
 export async function mediaList(db,res){
- const refs=collectReferences(await db.getContent());
+ const refs=collectReferences([await db.getContent(),...(await db.listRecords('portfolios')).flatMap(r=>[r.draft,r.live])]);
  json(res,200,(await db.listAssets()).map(a=>({...a,url:(a.scope==='education'?'/api/admin/education-files/':'/api/files/')+a.id,inUse:refs.has(a.id)})));
 }
 export async function mediaDelete(db,res,id){
- if(collectReferences(await db.getContent()).has(id))throw new HttpError(409,'This file is still used by a saved portfolio section. Remove the reference and save it first.');
+ if(collectReferences([await db.getContent(),...(await db.listRecords('portfolios')).flatMap(r=>[r.draft,r.live])]).has(id))throw new HttpError(409,'This file is still used by a saved portfolio section. Remove the reference and save it first.');
  if(!await db.deleteAsset(id))throw new HttpError(404,'File not found.');
  json(res,200,{ok:true});
 }

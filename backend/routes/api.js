@@ -1,3 +1,4 @@
+import {publicNext,adminNext,audit,notify} from '../next/routes.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {config} from '../config/env.js';
 import { body,json,HttpError } from '../middleware/http.js';
@@ -12,6 +13,7 @@ const events=new Set(['visit','resume','project','template','assistant','match',
 export async function apiRoute(db,req,res,url){
  const p=url.pathname,m=req.method;
  checkOrigin(req);
+ if(p.startsWith('/api/next/')||p.startsWith('/api/client/')){await publicNext(db,req,res,url,limit);if(res.headersSent)return;throw new HttpError(404,'Route not found.');}
  if(m==='GET'&&p==='/api/health')return json(res,200,{ok:true});
  if(m==='POST'&&p==='/api/analytics'){
   await limit(db,req,'analytics',60);
@@ -24,7 +26,7 @@ export async function apiRoute(db,req,res,url){
   await limit(db,req,'inquiry',4);const data=await db.getContent();if(!data.extras.inbox)throw new HttpError(404,'Contact form disabled.');
   const v=await body(req,12000);const name=smallText(v.name,100),email=smallText(v.email,200),message=smallText(v.message,2000);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||v.consent!==true)throw new HttpError(400,'Valid email and consent are required.');
-  await db.addInquiry({id:randomUUID(),at:new Date().toISOString(),name,email,message,category:data.ai.features.lead?classify(message):'General inquiry'});return json(res,201,{ok:true});
+  await db.addInquiry({id:randomUUID(),at:new Date().toISOString(),name,email,message,category:data.ai.features.lead?classify(message):'General inquiry'});await notify('New portfolio inquiry','A new inquiry is waiting in the authenticated admin inbox.');return json(res,201,{ok:true});
  }
  if(m==='POST'&&p==='/api/chatlog'){
   await limit(db,req,'chatlog',10);const data=await db.getContent();if(!data.ai.enabled||!data.ai.features.twin||!data.ai.chatLogging)throw new HttpError(404,'Chat history disabled.');
@@ -37,7 +39,11 @@ export async function apiRoute(db,req,res,url){
  if(m==='GET'&&/^\/api\/education-files\/[a-f0-9-]{36}$/.test(p))return educationDownload(db,res,p.split('/').pop(),url.searchParams);
  if(m==='POST'&&p==='/api/admin/login'){await login(db,req,res,await body(req,10000));return json(res,200,{ok:true});}
  if(p.startsWith('/api/admin/')){
-   await requireAdmin(db,req);
+   const principal=await requireAdmin(db,req);
+   if(p.startsWith('/api/admin/next/'))return adminNext(db,req,res,url,principal);
+   const editorSections=['appearance','advanced','seo','extras','projects','templates','hero','about','skills','experience','contact','profile','ai'];
+   if(principal.role==='editor'&&!(p==='/api/admin/session'||p==='/api/admin/logout'||p==='/api/admin/content'&&m==='GET'||p==='/api/admin/upload'&&m==='POST'||m==='PUT'&&p.startsWith('/api/admin/content/')&&editorSections.includes(p.split('/').pop())))throw new HttpError(403,'Editor permission denied.');
+   if(principal.role!=='owner'&&p.startsWith('/api/admin/identity'))throw new HttpError(403,'Owner permission required.');
    if(m==='GET'&&p==='/api/admin/session')return json(res,200,{ok:true});
    if(m==='POST'&&p==='/api/admin/logout'){await logout(db,req,res);return json(res,200,{ok:true});}
    if(m==='GET'&&p==='/api/admin/inbox')return json(res,200,await db.listInquiries());
@@ -46,8 +52,8 @@ export async function apiRoute(db,req,res,url){
    if(m==='DELETE'&&p==='/api/admin/chatlogs'){await db.clearChats();return json(res,200,{ok:true});}
    if(m==='GET'&&p==='/api/admin/analytics')return json(res,200,await db.getAnalytics());
    if(m==='GET'&&p==='/api/admin/history')return json(res,200,await db.getHistory());
-   if(m==='GET'&&p==='/api/admin/content')return adminContent(db,res);
-   if(m==='PUT'&&/^\/api\/admin\/content\/[a-z]+$/.test(p))return saveSection(db,req,res,p.split('/').pop());
+   if(m==='GET'&&p==='/api/admin/content')return adminContent(db,res,principal);
+   if(m==='PUT'&&/^\/api\/admin\/content\/[a-z]+$/.test(p))return saveSection(db,req,res,p.split('/').pop(),principal);
    if(m==='GET'&&p==='/api/admin/media')return mediaList(db,res);
    if(m==='DELETE'&&/^\/api\/admin\/media\/[a-f0-9-]{36}$/.test(p))return mediaDelete(db,res,p.split('/').pop());
    if(m==='POST'&&p==='/api/admin/education/upload')return uploadEducation(db,req,res);

@@ -20,16 +20,18 @@ import {
   X,
   MessageCircle,
   Sparkles,
-  BriefcaseBusiness,
+  BriefcaseBusiness, Command, Search,
 } from "lucide-react";
 
 import { content as defaults } from "./data/defaults.js";
 import { api } from "./api.js";
 import { ShowcaseCard } from "./components/ShowcaseCard.jsx";
 import DocumentViewer, { fileUrl } from "./components/DocumentViewer.jsx";
+import {Popup,PopupHeader} from "./components/Popup.jsx";
 import {PublicStudio,ChatAssistant,Articles,ContactInquiry} from './studio/PublicStudio.jsx';
-import {styleVars,scopeCss,visibleSections} from './studio/appearance.js';
+import {styleVars,scopeCss,visibleSections,themeClasses} from './studio/appearance.js';
 import {track} from './studio/engine.js';
+import PublicNext,{Banner,WelcomePopup,CommandPalette,CustomPage,NextMetrics,useHeroTilt} from './next/PublicNext.jsx';
 function PageSections({sections,children}) {
  const items=React.Children.toArray(children);
  return <main>{sections.map(s=>items.find(c=>c.props.id===s.id))}</main>;
@@ -66,6 +68,8 @@ export default function App() {
     () => localStorage.getItem("chirag-public-theme") !== "light",
   );
   const [menu, setMenu] = useState(false);
+  const [commandOpen,setCommandOpen]=useState(false);
+  useEffect(()=>{if(!menu)return;const resize=()=>{if(window.innerWidth>1024)setMenu(false)};window.addEventListener("resize",resize);return()=>window.removeEventListener("resize",resize)},[menu]);
   const [viewer, setViewer] = useState(null);
   const closeViewer = useCallback(() => setViewer(null), []);
   const [data, setData] = useState(defaults);
@@ -112,6 +116,8 @@ export default function App() {
   } = data;
   const sections=visibleSections(data);
   const hasSection=id=>sections.some(s=>s.id===id);
+  const advanced=data.advanced;
+  useHeroTilt(!!(loaded&&advanced.features.hero3d&&a.animation),advanced.animation);
   useEffect(()=>{
     const mode=a.mode, preference=preview?null:localStorage.getItem('chirag-public-theme-'+a.theme+'-'+a.mode);
     setDark(preference&&a.themeToggle?preference==='dark':mode==='system'?window.matchMedia('(prefers-color-scheme: dark)').matches:mode==='dark');
@@ -128,7 +134,8 @@ export default function App() {
   const changeMode=()=>{setDark(!dark);if(!preview)localStorage.setItem('chirag-public-theme-'+a.theme+'-'+a.mode,!dark?'dark':'light')};
   const phoneDigits = profile.phone.replace(/[^0-9]/g, "");
   const resumeLink = offline ? null : resume?.file;
-  const showResume = () => {
+  const showResume = (event) => {
+    event?.preventDefault();
     track(data,'resume');
     setViewer({
       title: "Resume · " + profile.name,
@@ -168,15 +175,20 @@ export default function App() {
     setMenu(false);
   };
 
+  const siteClass=`site ${themeClasses(a)} layout-${a.layout} ${dark?"studio-dark":"studio-light"} ${a.animation&&advanced.animation!=='none'?"":"no-motion"} next-header-${advanced.header.style} next-footer-${advanced.footer.style} next-motion-${advanced.animation}`;
+  if(loaded&&!preview&&advanced.maintenance.enabled)return <div className={siteClass+' next-maintenance'} style={styleVars(a,dark)}><div><span className="brand-mark">{a.logoText||'CK'}</span><h1>{advanced.maintenance.title}</h1><p>{advanced.maintenance.message}</p><a className="next-button next-primary" href={`mailto:${profile.email}`}>Contact owner</a></div></div>;
+  if(location.pathname.startsWith('/page/')&&!preview){const slug=location.pathname.split('/')[2];if(!loaded)return <div className={siteClass} style={styleVars(a,dark)}>Loading page…</div>;return <CustomPage page={advanced.pages.find(p=>p.slug===slug&&p.published)} data={data} siteClass={siteClass} style={styleVars(a,dark)}/>}
   return (
-    <div className={`site theme-${a.theme} layout-${a.layout} ${dark?"studio-dark":"studio-light"} ${a.animation?"":"no-motion"}`} style={styleVars(a,dark)}>
+    <div className={siteClass} style={styleVars(a,dark)}>
+      <NextMetrics data={data} loaded={loaded}/>
+      <Banner data={data}/>
       <style>{scopeCss(a.customCss)}</style>
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
       <header className="nav">
         <Brand a={a} profile={profile} onClick={()=>scrollTo(sections[0]?.id)}/>
-        {a.menu&&<nav className={menu ? "nav-links open" : "nav-links"}>{sections.filter(s=>s.nav).map(s=><button key={s.id} onClick={()=>scrollTo(s.id)}><span>{s.label}</span></button>)}</nav>}
+        {a.menu&&<nav className="nav-links">{sections.filter(s=>s.nav).map(s=><button key={s.id} onClick={()=>scrollTo(s.id)}><span>{s.label}</span></button>)}{advanced.header.customLinks.map((l,i)=><a className="next-nav-link" key={i} href={l.url}>{l.label}</a>)}</nav>}
 
         <div className="nav-actions">
           {a.themeToggle&&<button
@@ -186,14 +198,14 @@ export default function App() {
           >
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>}
-          <a
+          {advanced.header.showGithub&&<a
             className="nav-github"
             href={profile.github}
             target="_blank"
             rel="noreferrer"
           >
             <Github size={18} />
-          </a>
+          </a>}
           {hasSection("contact")&&<a
             className="hire-button"
             href="#contact"
@@ -205,13 +217,16 @@ export default function App() {
             {a.navButton}
             <ArrowUpRight size={14} />
           </a>}
-          {data.extras.hr&&hasSection("studio")&&<button className="nav-hr" onClick={()=>{scrollTo("studio");window.dispatchEvent(new Event("studio-recruiter"))}}>HR mode</button>}
-          {a.menu&&<button className="mobile-menu" onClick={() => setMenu(!menu)}>
+          {advanced.header.showHR&&data.extras.hr&&hasSection("studio")&&<button className="nav-hr" onClick={()=>{scrollTo("studio");window.dispatchEvent(new Event("studio-recruiter"))}}>HR mode</button>}
+          {advanced.features.command&&<button className="nav-hr next-command-button" aria-label="Open command palette" onClick={()=>setCommandOpen(true)}><Search size={16}/><span>⌘ K</span></button>}{a.menu&&<button className="mobile-menu" aria-label={menu?"Close navigation":"Open navigation"} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             {menu ? <X /> : <Menu />}
           </button>}
         </div>
       </header>
+      {menu&&a.menu&&<Popup title="Portfolio navigation" variant="menu" onClose={()=>setMenu(false)}><PopupHeader title={a.brand||profile.name} subtitle="Navigate the portfolio" icon={Menu} onClose={()=>setMenu(false)}/><div className="popup-body popup-menu-links">{sections.filter(s=>s.nav).map(s=><button key={s.id} type="button" onClick={()=>{setMenu(false);requestAnimationFrame(()=>scrollTo(s.id))}}>{s.label}<ArrowUpRight size={17}/></button>)}{advanced.header.customLinks.map((l,i)=><a key={"custom-"+i} href={l.url} onClick={()=>setMenu(false)}>{l.label}<ArrowUpRight size={17}/></a>)}{advanced.header.showGithub&&profile.github&&<a href={profile.github} target="_blank" rel="noreferrer">GitHub<ArrowUpRight size={17}/></a>}{advanced.header.showHR&&data.extras.hr&&hasSection("studio")&&<button type="button" onClick={()=>{setMenu(false);requestAnimationFrame(()=>{scrollTo("studio");window.dispatchEvent(new Event("studio-recruiter"))})}}>HR mode<ArrowUpRight size={17}/></button>}{hasSection("contact")&&<button type="button" className="popup-menu-cta" onClick={()=>{setMenu(false);requestAnimationFrame(()=>scrollTo("contact"))}}>{a.navButton}<ArrowUpRight size={17}/></button>}</div></Popup>}
 
+      <CommandPalette data={data} sections={sections} open={commandOpen} setOpen={setCommandOpen}/>
+      <WelcomePopup data={data} loaded={loaded}/>
       <PageSections sections={sections}>
         <section id="home" className="hero container">
           <div className="availability">
@@ -233,8 +248,7 @@ export default function App() {
                 {resumeLink ? (
                   <a
                     className="secondary"
-                    href={fileUrl(resumeLink, "download")}
-                    download
+                    href={fileUrl(resumeLink, "preview")}
                     onClick={showResume}
                   >
                     <Download size={18} /> Resume
@@ -559,8 +573,7 @@ export default function App() {
               {resumeLink && (
                 <a
                   className="resume-contact"
-                  href={fileUrl(resumeLink, "download")}
-                  download
+                  href={fileUrl(resumeLink, "preview")}
                   onClick={showResume}
                 >
                   <Download />
@@ -573,6 +586,7 @@ export default function App() {
           <ContactInquiry data={data}/>
         </section>
       </PageSections>
+      <PublicNext data={data} loaded={loaded}/>
 
       {a.footer&&<footer className="footer">
         <div className="container footer-inner">
@@ -584,7 +598,7 @@ export default function App() {
           </div>
           <div className="footer-center">
             <span>
-              {a.footerText||("© "+new Date().getFullYear()+" "+profile.name)}
+              {advanced.footer.text||a.footerText||("© "+new Date().getFullYear()+" "+profile.name)}
             </span>
             {/* <a className="admin-footer-link" href="/admin">
               Admin login
@@ -595,6 +609,7 @@ export default function App() {
               </small>
             )}
           </div>
+          <div className="next-footer-links">{advanced.footer.links.map((l,i)=><a key={i} href={l.url}>{l.label}</a>)}{advanced.features.clientPortal&&<a href="/client">Client portal</a>}<a href="/rss.xml">RSS</a></div>
           <div className="footer-social">
             <a href={profile.github} target="_blank" rel="noreferrer">
               <Github />

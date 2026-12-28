@@ -8,7 +8,7 @@ export function requestUrl(req){
  if(url.pathname==='/api/index'||url.pathname==='/api/index.js'){
    const route=url.searchParams.get('__route') ?? req.query?.__route;
    const part=Array.isArray(route)?route.join('/'):route;
-   if(typeof part==='string' && /^[a-zA-Z0-9/-]+$/.test(part)){
+   if(typeof part==='string' && /^[a-zA-Z0-9_/-]+$/.test(part)){
       url.pathname='/api/'+part.replace(/^\/+/, '');
       url.searchParams.delete('__route');
       for(const [key,value] of Object.entries(req.query||{})){

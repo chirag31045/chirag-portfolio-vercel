@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {validateFactoryContent} from '../next/factory.js';
+import {body} from '../middleware/http.js';
+const draft=(name='Test Person')=>({name,role:'Developer',brand:'Test',location:'Jaipur',headline:'Test heading',intro:'Real profile',about:'Test about',skills:[{name:'JavaScript',details:'Web development'}],projects:[{title:'Demo project',description:'Real project',live:'https://example.com',stack:'React, Node'}],email:'test@example.com',sections:{about:true,skills:true,projects:true},design:{theme:'bento',mode:'dark',layout:'split',primary:'#8b5cf6',secondary:'#22d3ee',darkBg:'#0c1020',lightBg:'#f8fafc',font:'Inter',radius:16}});
+test('Factory rejects unsafe URLs, invalid design and incomplete profiles; adapter accepts parsed JSON safely',async()=>{
+ assert.throws(()=>validateFactoryContent({...draft(),logo:'javascript:alert(1)'}),/HTTP or HTTPS/);
+ assert.throws(()=>validateFactoryContent({...draft(),design:{...draft().design,primary:'red;position:fixed'}}),/color/);
+ assert.throws(()=>validateFactoryContent({...draft(),name:''}),/name/);
+ assert.equal(validateFactoryContent(draft()).skills[0].name,'JavaScript');
+ assert.deepEqual(await body({headers:{'content-type':'application/json'},body:{email:'demo@example.com'}},1000),{email:'demo@example.com'});
+});
+test('Access security setup, safe account errors, owner/client portfolio lifecycle via rewritten Vercel URLs',async()=>{
+ process.env.SQLITE_PATH=':memory:';process.env.DB_PROVIDER='sqlite';process.env.ADMIN_EMAIL='owner@example.com';process.env.ADMIN_PASSWORD='Owner-Test-Only-2026';process.env.PUBLIC_ORIGIN='';process.env.COOKIE_SECURE='false';delete process.env.ACCOUNT_MFA_KEY;
+ const {connectDatabase}=await import('../config/database.js'),{makeServer}=await import('../server.js');
+ const db=await connectDatabase(),server=makeServer(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ const req=(path,method='GET',value,cookie='')=>fetch(base+'/api/index?'+new URLSearchParams({__route:path}),{method,headers:{'Content-Type':'application/json',...(cookie?{cookie}:{})},...(value!==undefined?{body:JSON.stringify(value)}:{})});
+ const must=async(p,m,v,c,status=200)=>{const r=await req(p,m,v,c);assert.equal(r.status,status,await r.clone().text());return r};
+ const login=async(p,email,password)=>(await must(p,'POST',{email,password},'',200)).headers.get('set-cookie').split(';')[0];
+ const owner=await login('admin/login','owner@example.com','Owner-Test-Only-2026');
+ const admin='admin/next/',account=admin+'accounts',factory=admin+'portfolios',clients=admin+'records/clients';
+ try{
+  assert.equal((await req(account+'/setup')).status,401);
+  assert.equal((await must(account+'/setup','GET',undefined,owner)).status,200);
+  let setup=await (await must(account+'/setup','GET',undefined,owner)).json();assert.deepEqual(setup.accounts,[]);assert.equal(setup.authenticatorAvailable,false);
+  // Malformed/invalid and optional authenticator submission must never crash.
+  for(const [value,code] of [[null,400],[{},400],[{email:'invalid',role:'client'},400],[{email:'one@example.com',role:'client',password:'Valid-Password-1234',clientId:''},400],[{email:'one@example.com',role:'admin',password:'short'},400],[{email:'one@example.com',role:'admin',password:'Valid-Password-1234',totpSecret:'invalid'},400],[{email:'one@example.com',role:'admin',password:'Valid-Password-1234',totpSecret:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'},503]])
+   await must(account,'POST',value,owner,code);
+  const a=await (await must(clients,'POST',{name:'Client A',email:'a@example.com'},owner,201)).json();
+  const b=await (await must(clients,'POST',{name:'Client B',email:'b@example.com'},owner,201)).json();
+  await must(account,'POST',{email:'a@example.com',role:'client',clientId:a.id,password:'Client-A-Test-2026'},owner,201);
+  await must(account,'POST',{email:'b@example.com',role:'client',clientId:b.id,password:'Client-B-Test-2026'},owner,201);
+  await must(account,'POST',{email:'editor@example.com',role:'editor',password:'Editor-Test-Only-2026'},owner,201);
+  await must(account,'POST',{email:'a@example.com',role:'client',clientId:a.id,password:'Different-password-2026'},owner,409);
+  process.env.ACCOUNT_MFA_KEY=randomBytes(32).toString('base64');
+  await must(account,'POST',{email:'mfa@example.com',role:'admin',password:'Admin-Test-Pass-2026',totpSecret:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'},owner,201);
+  setup=await (await must(account+'/setup','GET',undefined,owner)).json();assert.equal(setup.authenticatorAvailable,true);assert.equal(setup.accounts.length,4);assert.equal(setup.accounts.find(r=>r.email==='mfa@example.com').mfa,true);
+  assert.doesNotMatch(JSON.stringify(setup),/passwordHash|totpSecret|mfaCipher|authVersion/);
+  const cA=await login('client/login','a@example.com','Client-A-Test-2026'),cB=await login('client/login','b@example.com','Client-B-Test-2026'),editor=await login('admin/login','editor@example.com','Editor-Test-Only-2026');
+  await must(account+'/setup','GET',undefined,editor,403);
+  await must(factory,'GET',undefined,editor,403);
+  const created=await (await must(factory,'POST',{slug:'demo-person',draft:draft(),clientId:a.id,clientCanEdit:true},owner,201)).json();
+  assert.equal(created.published,false);
+  await must(factory,'POST',{slug:'demo-person',draft:draft('Wrong'),clientId:b.id},owner,409);
+  await must('next/portfolios/demo-person','GET',undefined,'',404);
+  assert.equal((await (await must('client/portfolios','GET',undefined,cA)).json()).length,1);
+  assert.equal((await (await must('client/portfolios','GET',undefined,cB)).json()).length,0);
+  await must('client/portfolios/demo-person','GET',undefined,cB,404);
+  await must('client/portfolios/demo-person','PUT',{revision:created.revision,action:'publish',draft:draft('B')},cB,404);
+  const live=await (await must(factory+'/demo-person','PUT',{...created,action:'publish'},owner)).json();
+  assert.equal(live.published,true);
+  let pub=await (await must('next/portfolios/demo-person','GET',undefined,'')).json();assert.equal(pub.content.name,'Test Person');assert.deepEqual(Object.keys(pub).sort(),['content','publishedAt','slug']);
+  assert.doesNotMatch(JSON.stringify(pub),/clientId|revision|passwordHash|draft/);
+  const saved=await (await must('client/portfolios/demo-person','PUT',{revision:live.revision,action:'save',draft:draft('Updated name'),clientId:b.id,clientCanEdit:false},cA)).json();
+  assert.equal(saved.clientId,a.id);assert.equal(saved.clientCanEdit,true);pub=await (await must('next/portfolios/demo-person','GET',undefined,'')).json();assert.equal(pub.content.name,'Test Person');
+  await must(factory+'/demo-person','PUT',{...live,action:'publish'},owner,409);
+  const clientPublished=await (await must('client/portfolios/demo-person','PUT',{revision:saved.revision,action:'publish',draft:saved.draft},cA)).json();
+  assert.equal((await (await must('next/portfolios/demo-person','GET',undefined,'')).json()).content.name,'Updated name');
+  assert.match(await (await must('next/sitemap','GET',undefined,'')).text(),/portfolio\/demo-person/);
+  const viewOnly=await (await must(factory+'/demo-person','PUT',{...clientPublished,clientCanEdit:false,action:'save'},owner)).json();
+  await must('client/portfolios/demo-person','PUT',{...viewOnly,action:'publish'},cA,403);
+  const reassigned=await (await must(factory+'/demo-person','PUT',{...viewOnly,clientId:b.id,clientCanEdit:true,action:'save'},owner)).json();
+  await must('client/portfolios/demo-person','GET',undefined,cA,404);
+  await must('client/portfolios/demo-person','GET',undefined,cB,200);
+  await must(factory+'/demo-person','PUT',{...reassigned,action:'unpublish'},owner);
+  await must('next/portfolios/demo-person','GET',undefined,'',404);
+  assert.doesNotMatch(await (await must('next/sitemap','GET',undefined,'')).text(),/portfolio\/demo-person/);
+  await must(factory+'/demo-person','DELETE',undefined,owner);
+  const original=await (await must('portfolio','GET',undefined,'')).json();assert.notEqual(original.profile.name,'Updated name');assert.equal(original.portfolios,undefined);
+  const row=setup.accounts.find(r=>r.email==='a@example.com');await must(account+'/'+row.id,'DELETE',undefined,owner);await must('client/portfolios','GET',undefined,cA,401);
+ }finally{await new Promise(r=>server.close(r));await db.close()}
+});

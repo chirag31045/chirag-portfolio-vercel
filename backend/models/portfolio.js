@@ -1,3 +1,4 @@
+import {validateAdvanced} from '../next/validate.js';
 import {validateStudio} from './studio.js';
 import { HttpError } from '../middleware/http.js';
 const fail=message=>{throw new HttpError(400,message);};
@@ -13,12 +14,14 @@ const strings=(v,max=50)=>list(v,x=>required(x,200),max);
 const fields=(v,keys)=>Object.fromEntries(keys.map(k=>[k,str(obj(v)[k])]));
 function item(p,template){
  obj(p);
- const data={id:required(p.id,100),title:required(p.title),type:str(p.type||'',200),description:str(p.description||''),tags:strings(p.tags||[]),images:list(p.images||[],image,12),github:url(p.github),liveUrl:url(p.liveUrl),live:p.live===true,published:p.published!==false};
+ const publishAt=str(p.publishAt||'',10);if(publishAt&&!/^\d{4}-\d{2}-\d{2}$/.test(publishAt))fail('Use a publication date.');
+ const data={publishAt,id:required(p.id,100),title:required(p.title),type:str(p.type||'',200),description:str(p.description||''),tags:strings(p.tags||[]),images:list(p.images||[],image,12),github:url(p.github),liveUrl:url(p.liveUrl),live:p.live===true,published:p.published!==false};
  if(template){data.file=asset(p.file);data.downloadUrl=url(p.downloadUrl);data.price=str(p.price||'',80);data.purchaseUrl=url(p.purchaseUrl);}
  return data;
 }
 export function validateSection(key,v){
  switch(key){
+ case 'advanced':return validateAdvanced(v);
  case 'appearance':case 'ai':case 'seo':case 'extras':return validateStudio(key,v);
  case 'projects':case 'templates':{const result=list(v,x=>item(x,key==='templates'));if(new Set(result.map(x=>x.id)).size!==result.length)fail('Item IDs must be unique.');return result;}
  case 'profile':{const a=fields(v,['name','role','location','phone','email']);a.name=required(a.name);a.role=required(a.role);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email))fail('Invalid email address.');return {...a,github:url(v.github),linkedin:url(v.linkedin)};}

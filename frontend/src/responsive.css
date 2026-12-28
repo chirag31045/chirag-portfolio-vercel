@@ -1,0 +1,201 @@
+/* 4.1: responsive constraints shared by every existing admin, public and portal module.
+   Use local scroll regions for tables/boards; don't mask offscreen controls. */
+.admin-shell,.admin-main,.admin-body,.admin-fieldset,.next-workspace,.next-panel,.builder-grid,.admin-editor,.admin-items,.admin-surface,.admin-item-list,.admin-grid2,.next-form-grid,.next-ai-grid,.next-builder-grid,.factory-editor-layout,.studio-workbench{min-width:0;max-width:100%}
+.admin-body,.next-panel,.admin-surface,.studio-workbench,.admin-login,.client-workspace{overflow-wrap:anywhere}
+.admin-shell button,.admin-login button,.next-button,.popup-button,.admin-upload,.admin-outline,.admin-primary,.admin-danger{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.admin-shell button svg,.admin-login button svg,.admin-upload svg,.nav-actions svg,.popup-button svg,.next-record-top svg{flex-shrink:0}
+.admin-main .admin-page-heading>div,.admin-main .admin-topbar>div,.admin-file-row>*,.admin-section-line>*,.admin-stats>*,.next-intro>div,.next-panel-head>div,.next-output,.next-quote,.next-total,.next-timeline>div,.next-mini-stats>div,.next-record-top>*,.next-link-row>a,.next-command-results button span,.studio-workbench>*{min-width:0}
+.admin-topbar .admin-breadcrumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.admin-topbar>div:last-child{flex-shrink:0}
+.admin-page-heading .admin-outline{flex-shrink:0}
+.admin-field select,.admin-field input,.admin-field textarea,.next-field select,.next-field input,.next-field textarea,.studio-tool-form textarea,.studio-tool-form input,.studio-tool-form select,.ai-output textarea{max-width:100%;min-width:0}
+.admin-field input[type=file],.studio-file-local input[type=file]{width:100%}
+.admin-media-name,.admin-edu-doc-title{min-width:0;overflow-wrap:anywhere}
+.next-table-wrap,.next-kanban,.next-ai-nav,.next-page-list,.studio-tool-nav,.preview-frame,.document-scroll{min-width:0;max-width:100%;overscroll-behavior-inline:contain}
+.next-table-wrap{overflow:auto}
+.next-tabs button{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.next-statline strong,.next-money,.next-total strong{overflow-wrap:anywhere}
+.next-toolbar .next-search{flex:1 1 185px;min-width:0}
+.next-status{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;max-width:45%}
+.next-block-head strong{min-width:0;overflow-wrap:anywhere}
+.admin-shell .next-record-grid,.next-record-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.admin-shell .admin-sidebar{height:100dvh;min-height:0;width:auto}
+.admin-sidebar .admin-sidebar-menu{overflow-y:auto;scrollbar-width:none}
+.admin-sidebar-menu::-webkit-scrollbar{display:none}
+.admin-sidebar-header,.admin-sidebar-bottom{flex-shrink:0}
+.admin-sidebar-header .admin-brand .brand-mark{flex:none}
+.admin-sidebar .admin-sidebar-menu button{min-height:44px;white-space:normal}
+.admin-sidebar-bottom a,.admin-sidebar-bottom button{min-height:44px}
+.admin-login{min-height:100dvh}
+.login-card{min-width:0;max-width:min(420px,100%);overflow-wrap:anywhere}
+.popup-header,.popup-body,.popup-heading,.popup-heading>div,.popup-header-actions,.next-form-dialog,.confirm-footer,.popup-document-toolbar,.popup-gallery-footer{min-width:0;max-width:100%}
+.popup-body{overflow-wrap:anywhere;overscroll-behavior:contain}
+.studio-popup .next-form-grid{grid-template-columns:minmax(0,1fr)}
+.studio-popup .popup-body>.next-ai .next-ai-grid{grid-template-columns:minmax(0,1fr)}
+.studio-popup .popup-body>.next-ai .next-ai-nav{display:flex;overflow:auto;padding-bottom:6px}
+.studio-popup .popup-body>.next-ai .next-ai-nav button{flex:none;min-width:145px}
+.access-account-popup{width:min(580px,calc(var(--popup-vw,100vw) - 2 * var(--popup-edge)))}
+.next-dialog-footer{flex-wrap:wrap}
+.site .brand,.site .brand-name,.site .nav-links,.site .nav-actions,.site .hero-grid>*,.site .focus-grid>*,.site .skill-grid>*,.site .project-grid>*,.site .about-grid>*,.site .contact-box>*,.site .contact-links a,.site .education-row>*,.site .footer-inner>*,.site .experience-banner>*{min-width:0}
+.site .brand-mark{flex-shrink:0}.site .brand-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.site .nav-links{flex:1 1 auto;justify-content:center;overflow-x:auto;scrollbar-width:none}
+.site .nav-links button,.site .next-nav-link{flex-shrink:0;white-space:nowrap}
+.site .nav-links::-webkit-scrollbar{display:none}
+.site .hero h1,.site .section-title h2,.site .project-card h3,.site .experience-banner,.site .education-row,.site .next-panel,.site .hero-copy,.site .contact-box,.site .about-grid,.site .footer-inner{overflow-wrap:anywhere}
+.site .hero-visual,.site .code-card,.site .code-body,.site .hero-grid,.site .stats,.site .studio-workbench,.site .studio-extras,.site .recruiter-view,.site .next-public-grid,.site .next-panel,.site .project-card{min-width:0;max-width:100%}
+.site .hero-actions,.site .project-actions,.site .certificate-actions,.site .footer-social,.site .next-card-actions{flex-wrap:wrap;min-width:0}
+.site .hero-actions>a,.site .hero-actions>button,.site .project-actions>a,.site .project-actions>button{min-width:0;max-width:100%;white-space:normal}
+.site .code-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.site .contact-links a{max-width:100%}
+.site .contact-links b,.site .contact-links span,.site .next-repos a,.site .next-repos button span{min-width:0;overflow-wrap:anywhere}
+.site .project-cover img,.site .next-case-images img,.site .studio-hero-photo{max-width:100%}
+.site .next-public{scroll-margin-top:90px}
+.popup-menu-links a{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);padding:13px 14px;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.popup-menu-links a svg{flex:none;color:var(--accent)}
+/* Tablet: usable wide work area rather than a squeezed permanent sidebar. */
+@media(max-width:1024px){
+ .admin-shell{display:block;grid-template-columns:minmax(0,1fr)}
+ .admin-shell .admin-sidebar:not(.open){display:none}
+ .admin-shell .popup-drawer .admin-sidebar{display:grid;position:relative;inset:auto;width:100%;height:100%;max-height:100%;visibility:visible;transform:none;box-shadow:none;border:0;transition:none}
+ .admin-shell .popup-drawer .admin-drawer-close{display:grid;width:40px;height:40px}
+ .admin-mobile-toggle{display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);flex:none}
+ .admin-topbar{min-height:64px;padding:10px 16px;gap:10px;flex-wrap:nowrap}
+ .admin-body{padding:24px clamp(14px,3vw,28px)}
+ .admin-topbar>div:first-child span{display:block}
+ .admin-save-state{display:none}
+ .admin-page-heading h1{font-size:clamp(23px,4vw,30px)}
+ .admin-items{grid-template-columns:1fr}
+ .builder-grid{grid-template-columns:minmax(0,1fr)}
+ .studio-preview{position:static}
+ .admin-shell .studio-preview .preview-frame{height:min(640px,72dvh)}
+ .site .nav-links{display:none}
+ .site .mobile-menu{display:grid;place-items:center}
+ .site .nav-actions .hire-button,.site .nav-hr:not(.next-command-button),.site .nav-github{display:none}
+ .site .nav{justify-content:space-between;gap:9px}
+ .site.next-header-centered .nav{justify-content:space-between}
+ .site.next-header-centered .brand{margin:0}
+ .site .brand{flex:1 1 auto}
+ .site .brand-name{max-width:100%}
+ .site .nav-actions{flex:0 0 auto}
+ .site .hero-grid,.site .about-grid,.site .contact-box{grid-template-columns:minmax(0,1fr)}
+ .site .hero-visual{width:100%;max-width:100%}
+ .site .hero h1{font-size:clamp(2.9rem,7.5vw,5rem)}
+ .site .next-public-grid,.site .studio-extras,.site .recruiter-view{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ .admin-topbar{padding:9px 11px}
+ .admin-topbar>div:first-child{flex:1 1 auto;gap:8px}
+ .admin-topbar>div:last-child{gap:7px}
+ .admin-topbar .admin-primary{min-height:42px;padding:9px 11px}
+ .admin-topbar .admin-icon-button{min-height:42px;padding:9px}
+ .admin-topbar .admin-breadcrumb{font-size:11px}
+ .admin-page-heading{flex-wrap:wrap;align-items:flex-start;margin-bottom:16px}
+ .admin-page-heading p{font-size:12px}
+ .admin-body{padding:20px 13px}
+ .admin-surface,.next-panel{padding:14px}
+ .admin-grid2,.next-fields-2,.next-builder-grid,.next-ai-grid{grid-template-columns:minmax(0,1fr)}
+ .admin-stats,.studio-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-dashboard-actions>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .admin-dashboard-actions .admin-outline{justify-content:flex-start;text-align:left}
+ .admin-field input:not([type=checkbox]):not([type=range]),.admin-field textarea,.admin-field select,.admin-search,.next-field input:not([type=checkbox]):not([type=range]),.next-field textarea,.next-field select,.next-area,.next-output textarea,.studio-tool-form textarea,.studio-tool-form select,.studio-tool-form input:not([type=checkbox]),.next-search input,.chat-form input{font-size:16px}
+ .admin-primary,.admin-outline,.admin-danger,.admin-upload,.next-button,.popup-button{min-height:42px}
+ .admin-sidebar-header .admin-brand strong{font-size:17px}
+ .admin-shell .popup-drawer .admin-sidebar{height:100%;max-height:100%}
+ .next-ai-nav,.next-page-list{display:flex;overflow: auto}
+ .next-ai-nav button,.next-page-list button{flex:0 0 auto;min-width:135px}
+ .next-bar-row{grid-template-columns:minmax(65px,1fr) minmax(30px,1fr) auto;gap:7px}
+ .studio-popup .next-form-dialog .popup-body{padding:14px}
+ .next-dialog-footer{padding:10px 13px}
+ .next-dialog-footer>button{flex:1}
+ .factory-preview-bar .next-card-actions{width:100%}
+ .factory-preview-bar .next-card-actions button{flex:1}
+ .site .next-public-grid,.site .studio-extras,.site .recruiter-view,.site .studio-form-grid{grid-template-columns:minmax(0,1fr)}
+ .site .studio-workbench{display:block}
+ .site .studio-tool-nav{display:flex;overflow:auto;gap:8px;border-right:0;border-bottom:1px solid var(--line)}
+ .site .studio-tool-nav button{flex:none}
+ .site .studio-tool-form{padding:14px}
+ .site .hero-grid{padding:22px 0 36px;gap:25px}
+ .site .hero h1{font-size:clamp(2.35rem,9vw,4.1rem);line-height:1.06}
+ .site .nav-actions{gap:5px}
+ .site .nav-actions>button,.site .nav-actions>.icon-button{flex-shrink:0}
+ .site .nav{height:auto;min-height:64px;padding:10px 14px}
+ .site .nav .next-command-button{padding:9px}
+ .site .hero-visual{padding:15px}
+ .site .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .site .section{padding:45px 0}
+ .site .container{width:calc(100% - 28px)}
+ .site.layout-compact .container{width:calc(100% - 28px)}
+ .site .footer-inner{grid-template-columns:minmax(0,1fr);gap:12px}
+ .site .education-row{grid-template-columns:42px 40px minmax(0,1fr) 32px;gap:9px}
+ .site .experience-banner{flex-wrap:wrap}
+ .site .contact-links a{grid-template-columns:20px minmax(50px,70px) minmax(0,1fr)}
+}
+@media(max-width:420px){
+ .admin-topbar .admin-breadcrumb{display:none!important}
+ .admin-topbar .admin-primary span{font-size:11px}
+ .admin-page-heading .admin-outline{font-size:12px}
+ .admin-stats,.studio-analytics-grid{gap:8px}
+ .admin-stat{padding:12px}
+ .admin-stat strong,.studio-analytics-grid strong{font-size:22px}
+ .admin-dashboard-actions>div{grid-template-columns:minmax(0,1fr)}
+ .admin-body,.client-workspace.admin-shell{padding:14px 10px}
+ .admin-surface,.next-panel{padding:12px}
+ .next-intro{padding:12px}
+ .next-intro h2,.next-intro h1{font-size:19px}
+ .next-intro-icon{width:39px;height:39px}
+ .next-panel-head{gap:8px;margin-bottom:10px}
+ .next-toolbar{gap:6px}
+ .next-table td,.next-table th{padding:9px}
+ .next-statline{gap:7px}
+ .next-statline>div{padding:12px}
+ .next-statline strong{font-size:20px}
+ .next-inline-editor{grid-template-columns:minmax(0,1fr)}
+ .next-inline-editor .next-field:first-child{grid-column:auto}
+ .next-calendar-grid{gap:3px}.next-calendar-grid button{padding:3px;min-height:38px}
+ .section-sort{grid-template-columns:15px minmax(0,1fr) 30px 30px;gap:5px}
+ .section-sort label{grid-row:2}
+ .section-sort label:first-of-type{grid-column:2}.section-sort label:last-of-type{grid-column:3/5}
+ .section-sort button{grid-row:1;min-height:30px}
+ .section-sort button:nth-last-child(2){grid-column:3}.section-sort button:last-child{grid-column:4}
+ .theme-filters{grid-template-columns:minmax(0,1fr)}
+ .theme-current{grid-template-columns:64px minmax(0,1fr) auto}
+ .theme-catalog-grid:not(.catalogue-large .theme-catalog-grid){gap:6px}
+ .theme-tile-description{min-height:0}
+ .login-card{padding:22px 17px}
+ .admin-login{padding:14px;gap:15px}
+ .popup-header{padding:12px}
+ .popup-heading-icon{width:34px;height:34px}
+ .popup-heading h2{font-size:17px}.popup-heading p{font-size:11px}
+ .popup-body{padding:12px}
+ .popup-confirm .confirm-footer{padding:12px}
+ .popup-chat .chat-box header{padding:10px}
+ .popup-chat .chat-consent,.popup-chat .chat-foot{font-size:10px}
+ .site .nav{padding:9px 10px}
+ .site .brand{gap:7px}
+ .site .brand-name{font-size:14px;max-width:100%}
+ .site .brand-mark{width:34px;height:34px}
+ .site .nav-actions{gap:4px}
+ .site .nav-actions>button{padding:7px;min-width:36px}
+ .site .nav .next-command-button{padding:7px}
+ .site .container,.site.layout-compact .container{width:calc(100% - 22px)}
+ .site .hero h1{font-size:clamp(2.1rem,9vw,3.2rem)}
+ .site .hero-visual{padding:12px;min-height:260px}
+ .site .stats div{padding:13px}
+ .site .stats b{font-size:23px}
+ .site .cert{flex-wrap:wrap}
+ .site .contact-box{padding:20px 14px}
+ .site .education-row{grid-template-columns:35px 37px minmax(0,1fr) 27px;gap:7px}
+ .site .edu-logo{min-width:0;width:37px}
+ .site .project-card .showcase-content{padding:16px}
+ .site .next-mini-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .site .next-mini-stats strong{font-size:22px}
+}
+@media(max-height:470px) and (max-width:1024px){.admin-shell .admin-sidebar-header{padding:10px 0}.admin-shell .admin-sidebar-bottom{padding:5px 0}.admin-sidebar-bottom a,.admin-sidebar-bottom button{padding:8px;min-height:36px}.popup-header{padding:8px 12px}.studio-popup .popup-body{padding:10px 12px}.popup-document-preview{height:180px;min-height:130px}.popup-gallery-stage{height:170px;min-height:120px}}
+.site .nav-links{justify-content:safe center}
+.site .mobile-menu{display:grid;place-items:center}
+@media(max-width:1024px){
+ .site.skin-expanded.composition-reverse:not(.layout-stacked) .hero-grid{grid-template-columns:minmax(0,1fr)}
+ .site.skin-expanded.composition-reverse:not(.layout-stacked) .hero-content,.site.skin-expanded.composition-reverse:not(.layout-stacked) .hero-visual{grid-column:auto;grid-row:auto}
+}
+.site .nav-actions{margin-left:0}
+@media(max-width:360px){.site .nav-actions .theme-toggle,.site .nav-actions .mobile-menu{width:36px;height:38px}.site .nav-actions .next-command-button{min-height:38px}}

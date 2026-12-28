@@ -1,3 +1,4 @@
+import {nextDefaults} from '../next/config.js';
 import {appearance,ai,seo,extras} from "../studio/config.js";
 export const profile = {
   name: "Chirag Kumawat",
@@ -81,6 +82,7 @@ export const education = [
 
 
 export const content = {
+  advanced:nextDefaults,
  appearance,ai,seo,extras,
  profile,
  skills,
